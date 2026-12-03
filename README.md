@@ -51,7 +51,7 @@ make build
 | `make component` | 检查语法和 JSON，把 HA 集成打包到 `out/thread_br/` 和 `out/thread_br.zip`（不含 `__pycache__`），见 [安装与升级](#安装与升级) |
 | `make enclosure` | 用 `config/`（含 `device.local.yaml`）的配对码渲染外壳，生成 `out/enclosure/base.stl` 和 `lid.stl`，见 [enclosure/README.md](enclosure/README.md)；需要 OpenSCAD（`OPENSCAD=路径` 可指定），不需要 SDK |
 | `make fw-test` | 固件逻辑（`ButtonLogic`）的主机端单元测试，不需要 ESP-IDF |
-| `make ha-test` | 跑 HA 集成的全部测试（只准备 `.venv`，不下载 SDK）；`ARGS=...` 传给 pytest，如 `make ha-test ARGS="-k change -x"` |
+| `make ha-test` | 跑 HA 集成的全部测试（只准备 `.venv` 并安装 HA 测试依赖，不下载 SDK）；`ARGS=...` 传给 pytest，如 `make ha-test ARGS="-k change -x"` |
 | `make clean` | 删除 `firmware/` 和 RCP 目录下的 `build/`、`managed_components/`、`sdkconfig`、`sdkconfig.old`，以及 `firmware/sdkconfig.device`、`out/`；不动 `.deps/` 和 `.venv/` |
 
 要点：

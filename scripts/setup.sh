@@ -22,7 +22,7 @@ fi
 if [ ! -e "$DEPS/connectedhomeip" ]; then
   git clone -b "$MATTER_COMMIT" --depth 1 https://github.com/project-chip/connectedhomeip.git "$DEPS/connectedhomeip"
   (cd "$DEPS/connectedhomeip" \
-    && python3 scripts/checkout_submodules.py --shallow --platform esp32 linux)
+    && python3 scripts/checkout_submodules.py --shallow --platform esp32)
   echo "下一步:cd $DEPS/connectedhomeip && source scripts/bootstrap.sh -p all,esp32"
   echo "Apple Silicon 在 bootstrap 之后还需运行:./scripts/fix_on_mac.sh"
 fi

@@ -35,7 +35,7 @@ OPENSCAD ?= openscad
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build deps venv config rcp firmware flash flash-factory clean component ha-test fw-test enclosure
+.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure
 
 help: ## 列出所有命令
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -53,9 +53,13 @@ deps: ## 只准备依赖(SDK、bootstrap、Mac 修复、.venv)
 	  cd $(MATTER) && source scripts/bootstrap.sh -p all,esp32; }
 	$(ROOT)/scripts/fix_on_mac.sh
 
-# 只准备项目 .venv(Python >= 3.14.2,含 HA 测试依赖),已就绪时跳过
-venv: ## 只准备 .venv(Python >= 3.14.2)
+# 只准备项目 .venv(Python >= 3.14.2,只含项目脚本的依赖),已就绪时跳过
+venv: ## 只准备 .venv(Python >= 3.14.2,不含 HA 测试依赖)
 	$(ROOT)/scripts/setup_venv.sh
+
+# 在 .venv 里再装 HA 集成的测试依赖(很大)
+venv-test: ## 准备 .venv 并安装 HA 测试依赖
+	$(ROOT)/scripts/setup_venv.sh --test
 
 # 根据 config/ 生成 out/factory_partition.bin 和 firmware/sdkconfig.device
 config: deps ## 根据 config/ 生成 factory 分区镜像和 sdkconfig 片段
@@ -124,7 +128,7 @@ enclosure: venv ## 用 config/ 的配对码渲染外壳(base.stl、lid.stl)到 o
 	$(PY) $(ROOT)/scripts/gen_enclosure_data.py --verify $(ENC_OUT)/base.log
 	@echo "已生成 $(ENC_OUT)/base.stl 和 lid.stl"
 
-ha-test: venv ## 跑 HA 集成的全部测试(ARGS 传给 pytest)
+ha-test: venv-test ## 跑 HA 集成的全部测试(ARGS 传给 pytest)
 	$(PY) -m pytest homeassistant/tests -o asyncio_mode=auto $(ARGS)
 
 fw-test: ## 固件逻辑的主机端单元测试(不需要 ESP-IDF)

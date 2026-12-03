@@ -47,9 +47,7 @@ jobs:
         with:
           python-version: "3.14"
           cache: pip
-          cache-dependency-path: |
-            scripts/requirements.txt
-            homeassistant/requirements-ha-test.txt
+          cache-dependency-path: scripts/requirements.txt
 
       - name: 安装 OpenSCAD(apt)
         run: |
