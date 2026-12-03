@@ -26,6 +26,8 @@ review: ../review.md#adr
 
 不在本项目的控制范围内，发布节奏取决于上游。
 
+上游有相关的一组修改，见 [home-assistant/core#194051](https://github.com/home-assistant/core/pull/194051)。
+
 ### 集成自己连接 matter-server（未采纳）
 
 要重复实现连接管理、节点发现和事件订阅，还会多出一路到 matter-server 的连接。
@@ -41,3 +43,4 @@ review: ../review.md#adr
 - 升级集成后必须重启 HA，只重载集成不够。
 - 依赖 HA 内部的设备模型和 API，HA 升级后可能出现弃用或行为变化，需要随版本核对。
 - 核心逻辑里不能使用 HA 的 API；它依赖的命令接口要保持精简，新增能力须同时在三处实现。
+- 上游若合入并发布 [home-assistant/core#194051](https://github.com/home-assistant/core/pull/194051) 中提供的同类能力，本决策“独立集成”的前提会变化，届时须重新评估并更新依赖该前提的 ADR。
