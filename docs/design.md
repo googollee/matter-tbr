@@ -33,7 +33,8 @@ HA 集成 ─ HA Matter 集成 ─ matter-server ──Wi-Fi/IPv6──► 设�
 | HA 集成 | `homeassistant/custom_components/thread_br/` | 见 [design-ha.md](design-ha.md) |
 | 命令行工具 | `homeassistant/tools/` | 不经过 HA，直连 matter-server 创建网络或迁移信道，复用 HA 集成的纯逻辑模块 |
 | 构建与依赖 | `Makefile`、`scripts/` | 准备依赖、编译、烧录、打包 HA 集成、运行测试 |
-| 外壳和板子改装 | `enclosure/`、`board/` | 外壳的 OpenSCAD 源文件，以及外接状态灯的接线说明，见 `board/README.md` |
+| 墨水屏插板 | `board/` | 插板 PCB 的生成脚本和嘉立创下单文件，见 `board/README.md` |
+| 外壳 | `enclosure/` | 外壳的 OpenSCAD 源文件 |
 
 主固件内部：
 
@@ -42,6 +43,7 @@ HA 集成 ─ HA Matter 集成 ─ matter-server ──Wi-Fi/IPv6──► 设�
 | `main.cpp` | 初始化 Wi-Fi、Matter 服务和 Thread 边界路由管理端点，挂接 factory 分区的数据提供者 |
 | `DeviceCallbacks` | 在 IPv6 连通后初始化边界路由 |
 | `Button`、`ButtonLogic` | `Button` 处理 GPIO 和定时器并执行动作；`ButtonLogic` 只做按键判断，不依赖 ESP-IDF，可在主机上单元测试 |
+| `Display` | 自绘 200×200 一位色帧缓冲：文字用内置的 ASCII 点阵字体，二维码用 `qrcodegen` 生成；经 `esp_lcd_ssd1681` 刷新墨水屏，决定局部刷新还是全刷 |
 | `DebugShell` | 仅调试构建存在，提供 OpenThread 命令行和任务栈查看 |
 
 ## 协作方式
@@ -51,6 +53,8 @@ HA 集成 ─ HA Matter 集成 ─ matter-server ──Wi-Fi/IPv6──► 设�
 **管理 Thread 网络。** 创建网络、迁移信道、采纳网络都由 HA 集成经 Matter 集成发给设备，设备把 dataset 交给 OpenThread 执行；状态由 HA 集成直接向设备读取。细节见 [design-ha.md](design-ha.md)。
 
 **设备端操作。** BOOT 键短按时重开配对窗口，长按 5 秒触发出厂复位。这两个操作不经过 HA。
+
+**状态显示。** 设备状态变化时，`Display` 更新墨水屏：一行状态文字，状态为“等待配对”时在文字下方加配对二维码。状态不变时不刷新，屏幕保留上一次的内容；刷新后屏幕进入休眠。默认局部刷新，距上一次全刷满 10 分钟后，下一次刷新改为全刷，用来清除残影；上电后的第一次刷新也是全刷。
 
 **构建期数据流。**
 
@@ -96,6 +100,46 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | `out/onboarding_codes.csv` | 配对二维码字符串和手动配对码，供外壳使用 |
 | `firmware/sdkconfig.device` | 固件配置片段：调试 shell 开关、VID/PID、硬件版本 |
 
+### 状态显示对照表
+
+满足 [F-012](prd.md#f-012) 的对照表要求。显示文字为一行英文，使用内置的 ASCII 字体。固件尚未实现状态的判定，各状态的触发条件在实现时补入本表。
+
+| 状态 | 显示文字 | 含义 | 用户该做什么 |
+| --- | --- | --- | --- |
+| 启动中 | `Starting` | 设备刚上电，固件在初始化 | 只需等待 |
+| 等待配对 | `Pairing`，下方显示配对二维码 | 配对窗口已打开，等待手机配对 | 需要操作：用手机扫二维码配对 |
+| Wi-Fi 连接中 | `Wi-Fi...` | 正在连接已配置的 Wi-Fi | 只需等待 |
+| 未建网 | `Setting` | 设备还没有 Thread 网络 | 需要操作：在 HA 中创建或采纳 Thread 网络 |
+| Thread 连接中 | `Thread...` | 设备正在加入或建立 Thread 网络 | 只需等待 |
+| 边界路由未就绪 | `Not ready` | Thread 网络已有，边界路由还没起来 | 只需等待 |
+| 全部正常 | `Ready` | Wi-Fi、Thread 网络和边界路由都正常 | 无需操作 |
+| 严重故障 | `FAULT` | 固件检测到无法自行恢复的错误 | 需要处理：重启设备，仍不行就出厂复位 |
+
+二维码内容是设备的 Matter 配对字符串，由固件按配对信息生成，位于状态文字下方。
+
+### 墨水屏插板
+
+插板是自制的 PCB，决策见 [0009](adr/0009-eink-display.md)。屏幕的机械尺寸和引脚见[规格书](reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)，开发板 J4 的信号见[原理图](reference/esp-thread-br-schematic-v1.3.pdf)，排针位置见[实物图](reference/esp-thread-br-board-front.webp)，开发板 3D 模型的获取方式和原理图版本说明见[参考资料](reference/README.md)。
+
+| 项 | 内容 |
+| --- | --- |
+| 外形 | 49 × 40 mm，宽度不超出开发板的 51 mm |
+| 连接 | 2×6 排母接 J4 的 1–12 脚，板子悬在开发板上方，元件面朝下 |
+| 固定孔 | 四角各一个 M2（孔径 2.2 mm），孔心距相邻两边各 2.5 mm |
+| 屏幕 | 粘在朝上的一面；FPC 从靠 USB 口一侧的板边折到元件面，插入板上的 FPC 座，板上不开孔 |
+| 高度 | 板底面离开发板 PCB 上表面约 11 mm（J4 塑料座加排母） |
+
+固件用到的 GPIO（J4 引脚与屏 FPC 的完整对应见 `board/README.md`）：
+
+| 信号 | GPIO | J4 脚 |
+| --- | --- | --- |
+| MOSI | GPIO15 | 5 |
+| SCK | GPIO16 | 6 |
+| CS | GPIO9 | 9 |
+| DC | GPIO14 | 10 |
+| RST | GPIO21 | 11 |
+| BUSY | GPIO47 | 12 |
+
 ### 按键
 
 BOOT 键接 GPIO0。短按重开配对窗口；持续按住 5 秒以上触发出厂复位。
@@ -121,3 +165,4 @@ BOOT 键接 GPIO0。短按重开配对窗口；持续按住 5 秒以上触发出
 - [0004 构建方式](adr/0004-build-system.md)：Makefile、依赖、Python 环境。
 - [0005 Thread 网络管理方案](adr/0005-thread.md)：设备端接口的使用方式。
 - [0006 HA 集成方式](adr/0006-ha-integration.md)、[0007 状态读取方式](adr/0007-state-polling.md)、[0008 Thread 凭证同步策略](adr/0008-credential-sync.md)：HA 集成的决策，见 [design-ha.md](design-ha.md)。
+- [0009 用墨水屏插板显示设备状态](adr/0009-eink-display.md)：屏幕、插板和驱动的选型。

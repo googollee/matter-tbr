@@ -1,10 +1,11 @@
-# 本地参考资料
+# 参考资料
 
-此目录除本文件外不会提交到仓库,仅保存在本机。
+此目录保存外部参考资料(规格书、原理图等),随仓库提交;体积大的文件(如 STEP 模型)不提交,只记录下载方式。
 
-需要放入的文件:
-- `esp-thread-br-schematic-v1.2.pdf`:ESP Thread Border Router v1.2 原理图(Espressif 提供)。官方下载页(<https://docs.espressif.com/projects/esp-thread-br/en/latest/hardware_platforms.html>)现在只提供 v1.3:<https://dl.espressif.com/dl/schematics/esp_thread_br_zigbee_gw_schematics_v1.3.pdf>;v1.2 已没有公开链接(`..._v1.2.pdf` 返回 404),本地这份是早先留存的。v1.3 与 v1.2 有改动(多了设计框图页等),J4 排针的信号分配未逐项核对,以板子丝印为准
-- `esp-thread-br-board-v1.step`:板子 3D 模型(STEP,2024-04 版),设计外壳时量尺寸用。来源:<https://dl.espressif.com/dl/schematics/ESP-Thread%20BR&Zigbee%20GW_V1.zip>(zip 里的 `ESP-Thread BR&Zigbee GW_V1-202404.STEP`)
+文件和下载说明:
+- `esp-thread-br-schematic-v1.3.pdf`:ESP Thread Border Router v1.3 原理图(Espressif 提供),来源:<https://dl.espressif.com/dl/schematics/esp_thread_br_zigbee_gw_schematics_v1.3.pdf>(官方下载页:<https://docs.espressif.com/projects/esp-thread-br/en/latest/hardware_platforms.html>)。v1.2 已没有公开链接。我们用的开发板是 v1.2,v1.3 与它有改动,J4 排针的信号分配未逐项核对,以板子丝印为准
+- 板子 3D 模型(STEP,2024-04 版,32.7 MB,不放进仓库),设计外壳时量尺寸用。下载:<https://dl.espressif.com/dl/schematics/ESP-Thread%20BR&Zigbee%20GW_V1.zip>(zip 里的 `ESP-Thread BR&Zigbee GW_V1-202404.STEP`)
 - `esp-thread-br-board-front.webp`:板子正面实物图,带元件标注。来源:<https://docs.espressif.com/projects/esp-thread-br/en/latest/hardware_platforms.html>
+- `waveshare-1.54inch-e-paper-v2-datasheet.pdf`:Waveshare 1.54" 墨水屏 V2 规格书(200×200,24 脚 FPC,机械图和引脚定义)。来源:<https://files.waveshare.com/wiki/common/1.54inch_e-paper_V2_Datasheet.pdf>。规格书没有写控制器型号;SSD1681 来自 Good Display 同款屏 GDEY0154D67 的规格书(<https://www.laskakit.cz/user/related_files/gdey0154d67.pdf>)和 Espressif `esp_lcd_ssd1681` 示例(用的是 Waveshare 1.54" V2)
 
 量得的关键尺寸:PCB 51 × 51 mm(含天线 51.4 × 62.6);J4 排针 2×13、间距 2.54,列中心 x = 2.77 / 5.31,行中心 y = 2.59 + 2.54k(原点为板子左下角,H2 在上、USB 在右);无安装孔。STEP 里看不出 PCB 厚度,需实测。

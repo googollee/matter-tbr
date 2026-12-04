@@ -10,9 +10,7 @@ sdkconfig.old
 /firmware/sdkconfig.device
 /firmware/.sdkconfig.stamp
 
-# 本地资料与敏感文件
-/docs/reference/*
-!/docs/reference/README.md
+# 本地产物与敏感文件
 /pki/
 /out/
 /config/device.local.yaml

@@ -384,7 +384,7 @@ debug_shell: true
 | 开发板 | ESP Thread Border Router v1.2：ESP32-S3-WROOM-1（主控，N8R2：8 MB Flash / 2 MB PSRAM）+ ESP32-H2-MINI-1（802.15.4 RCP） |
 | 烧录口 | 两个 USB-C：**S3 口**用于烧录和运行主程序；H2 口仅在单独调试 RCP 时用 |
 | 按键 | BOOT 键（GPIO0，S3 侧），见 [BOOT 键](#boot-键gpio0) |
-| 指示灯 | 板载红灯是电源指示灯，没接 GPIO，软件无法控制；状态灯另外外接 WS2812，见 [board/README.md](board/README.md) |
+| 指示灯 | 板载红灯是电源指示灯，没接 GPIO，软件无法控制；状态显示在外接的墨水屏插板上，见 [board/README.md](board/README.md) |
 
 macOS 下两个口各自出现 `/dev/cu.usbmodemXXXXXXXX`；同一个物理口路径不变，换口后用 `ls /dev/cu.usbmodem*` 重新确认。原理图（Espressif 提供）不随仓库分发，请自行放入 `docs/reference/`。
 
