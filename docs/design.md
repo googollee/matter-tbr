@@ -108,6 +108,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | --- | --- | --- | --- |
 | 启动中 | `Starting` | 设备刚上电，固件在初始化 | 只需等待 |
 | 等待配对 | `Pairing`，下方显示配对二维码 | 配对窗口已打开，等待手机配对 | 需要操作：用手机扫二维码配对 |
+| 等待配对（窗口已关） | `Press BOOT` | 设备还没有配对，配对窗口超时关闭了，此时二维码扫不出来所以不显示 | 需要操作：短按 BOOT 键重新打开配对窗口，屏幕随后变为上一行的外观 |
 | Wi-Fi 连接中 | `Wi-Fi...` | 正在连接已配置的 Wi-Fi | 只需等待 |
 | 未建网 | `Setting` | 设备还没有 Thread 网络 | 需要操作：在 HA 中创建或采纳 Thread 网络 |
 | Thread 连接中 | `Thread...` | 设备正在加入或建立 Thread 网络 | 只需等待 |
@@ -119,7 +120,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 ### 墨水屏插板
 
-插板是自制的 PCB，决策见 [0009](adr/0009-eink-display.md)。屏幕的机械尺寸和引脚见[规格书](reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)，开发板 J4 的信号见[原理图](reference/esp-thread-br-schematic-v1.3.pdf)，排针位置见[实物图](reference/esp-thread-br-board-front.webp)，开发板 3D 模型的获取方式和原理图版本说明见[参考资料](reference/README.md)。
+插板是自制的 PCB，决策见 [0009](adr/0009-eink-display.md)。屏幕的机械尺寸和引脚见[规格书](reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)，升压电路参考规格书第 1.6 节和 Waveshare 的[转接板原理图](reference/waveshare-1.54inch-e-paper-module-schematic.pdf)，开发板 J4 的信号见[原理图](reference/esp-thread-br-schematic-v1.3.pdf)，排针位置见[实物图](reference/esp-thread-br-board-front.webp)，开发板 3D 模型的获取方式和原理图版本说明见[参考资料](reference/README.md)。
 
 | 项 | 内容 |
 | --- | --- |

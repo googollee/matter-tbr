@@ -42,4 +42,11 @@ menu "Demo"
        default 2 if RENDEZVOUS_MODE_BLE
        default 4 if RENDEZVOUS_MODE_THREAD
        default 8 if RENDEZVOUS_MODE_ETHERNET
+
+    config EPAPER_DISPLAY
+        bool "E-paper status display"
+        default y
+        help
+            Show the device state on the 1.54" e-paper plug-in board on J4 (SSD1681 over SPI).
+            Turn off for a board without the plug-in.
 endmenu

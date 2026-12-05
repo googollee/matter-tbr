@@ -1,5 +1,7 @@
 ## IDF Component Manager Manifest File
 dependencies:
+    espressif/esp_lcd_ssd1681:
+        version: "~0.1.0"
     espressif/esp_rcp_update:
         version: "~1.6.0"
         rules:

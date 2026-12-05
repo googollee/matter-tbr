@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Googol Lee
 #
-# 生成墨水屏插板的 KiCad 工程、DRC 报告、嘉立创下单文件,输出到 out/epaper/。
+# 生成墨水屏插板的 KiCad 工程、DRC 报告、嘉立创下单文件,输出到 out/board/。
 # 需要 kicad-cli(KiCad 9 及以上)和项目的 .venv(numpy)。
-# 第一次(或改了布局/布线代码后)自动布线要 5-10 分钟,结果缓存在 out/epaper/route.cache。
+# 第一次(或改了布局/布线代码后)自动布线要 5-10 分钟,结果缓存在 out/board/route.cache。
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT=out/epaper
+OUT=out/board
 PY=${PY:-.venv/bin/python}
 
 mkdir -p "$OUT"

@@ -147,6 +147,7 @@ def easyeda_fp():
 FP_LIB = {
     "R_0603": lambda: lib_pads(KICAD_FP / "Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod"),
     "C_0603": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_0603_1608Metric.kicad_mod"),
+    "C_1206": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_1206_3216Metric.kicad_mod"),
     "SOT-323": lambda: lib_pads(KICAD_FP / "Package_TO_SOT_SMD.pretty/SOT-323_SC-70.kicad_mod"),
     "SOD-123": lambda: lib_pads(KICAD_FP / "Diode_SMD.pretty/D_SOD-123.kicad_mod"),
     "HDR-2x6": lambda: lib_pads(KICAD_FP / "Connector_PinSocket_2.54mm.pretty/PinSocket_2x06_P2.54mm_Vertical.kicad_mod"),
@@ -164,10 +165,10 @@ def get_pads(fp):
 
 
 # ---------------------------------------------------------------- 器件与网络
-# FPC 24 脚定义见 GDEY0154D67 规格书第 5 节、参考电路见第 13 节
+# FPC 24 脚定义见 Waveshare 规格书第 1.5 节、参考电路见第 1.6 节(docs/reference/)
 FPC_NETS = {
     2: "GDR", 3: "RESE", 5: "VSH2", 8: "GND", 9: "BUSY", 10: "RST", 11: "DC", 12: "CS",
-    13: "SCK", 14: "MOSI", 15: "3V3", 16: "3V3", 17: "GND", 18: "VDD", 20: "VSH1",
+    13: "SCK", 14: "MOSI", 15: "3V3", 16: "3V3", 17: "GND", 18: "VDD", 19: "VPP", 20: "VSH1",
     21: "PREVGH", 22: "VSL", 23: "PREVGL", 24: "VCOM",
 }
 # J4 排针(Espressif ESP Thread BR 原理图 v1.3):1,2=GND 3=5V 4=3V3 5=GPIO15 6=GPIO16
@@ -184,27 +185,28 @@ PARTS = {
     # 布局参照 Waveshare 官方 1.54" 模块:去耦电容排成一列紧挨 FPC 座,每个脚直接朝右出线(从座子下面穿过),
     # J4 信号(9-14 脚)沿中间走廊直接去 J1。GDR、RESE、PREVGH、PREVGL 四个脚的对手元件在走廊上面,
     # 它们的出线从座子左边(板边一侧)嵌套地绕上去,不穿过信号走廊。
-    # 电容列(FPC 24、22、20、18 脚,从上到下):VCOM、VSL、VSH1、VDD
-    "C12": ("C_0603", "1uF 50V", "C15849", 11.6, 13.3, 0, {"1": "VCOM", "2": "GND"}),
-    "C10": ("C_0603", "1uF 50V", "C15849", 11.6, 14.5, 0, {"1": "VSL", "2": "GND"}),
-    "C9": ("C_0603", "1uF 50V", "C15849", 11.6, 15.7, 0, {"1": "VSH1", "2": "GND"}),
-    "C7": ("C_0603", "1uF 50V", "C15849", 11.6, 16.9, 0, {"1": "VDD", "2": "GND"}),
+    # 电容列(FPC 24、22、20、19、18 脚,从上到下):VCOM、VSL、VSH1、VPP、VDD
+    "C12": ("C_0603", "1uF 50V", "C15849", 11.6, 13.0, 0, {"1": "VCOM", "2": "GND"}),
+    "C10": ("C_0603", "1uF 50V", "C15849", 11.6, 14.1, 0, {"1": "VSL", "2": "GND"}),
+    "C9": ("C_0603", "1uF 50V", "C15849", 11.6, 15.2, 0, {"1": "VSH1", "2": "GND"}),
+    "C13": ("C_0603", "1uF 50V", "C15849", 11.6, 16.3, 0, {"1": "VPP", "2": "GND"}),
+    "C7": ("C_0603", "1uF 50V", "C15849", 11.6, 17.4, 0, {"1": "VDD", "2": "GND"}),
     # 3V3 去耦(FPC 15、16 脚)
-    "C6": ("C_0603", "1uF 50V", "C15849", 15.6, 17.7, 0, {"1": "3V3", "2": "GND"}),
-    "C4": ("C_0603", "4.7uF 16V", "C19666", 18.8, 17.7, 0, {"1": "3V3", "2": "GND"}),
+    "C6": ("C_0603", "100nF 50V", "C14663", 15.6, 17.7, 0, {"1": "3V3", "2": "GND"}),
+    "C4": ("C_1206", "4.7uF 50V", "C29823", 19.6, 17.7, 0, {"1": "3V3", "2": "GND"}),
     # FPC 5 脚:VSH2
     "C2": ("C_0603", "1uF 50V", "C15849", 11.6, 23.4, 0, {"1": "VSH2", "2": "GND"}),
     # 升压电路(走廊上面)
-    "R1": ("R_0603", "1M", "C22935", 16.5, 1.8, 0, {"1": "GDR", "2": "GND"}),
+    "R1": ("R_0603", "10K", "C25804", 16.5, 1.8, 0, {"1": "GDR", "2": "GND"}),
     "Q1": ("SOT-323", "SI1308EDL", "C469327", 16.5, 4.5, 0, {"1": "GDR", "2": "RESE", "3": "N"}),
-    "R2": ("R_0603", "2.2R", "C22939", 16.5, 7.2, 0, {"1": "RESE", "2": "GND"}),
-    "C3": ("C_0603", "1uF 50V", "C15849", 21.0, 4.5, 0, {"1": "N", "2": "X"}),
-    "D2": ("SOD-123", "MBR0530", "C77336", 26.0, 4.5, 0, {"1": "X", "2": "GND"}),
+    "R2": ("R_0603", "3R", "C23157", 16.5, 7.2, 0, {"1": "RESE", "2": "GND"}),
+    "C3": ("C_1206", "4.7uF 50V", "C29823", 21.0, 4.5, 0, {"1": "N", "2": "X"}),
+    "D2": ("SOD-123", "MBR0530", "C77336", 26.0, 4.5, 0, {"1": "GND", "2": "X"}),   # 阳极(2 脚)接 X、阴极接地,和 Waveshare 参考电路一致
     "D3": ("SOD-123", "MBR0530", "C77336", 20.5, 9.0, 0, {"1": "PREVGH", "2": "N"}),
     "C5": ("C_0603", "1uF 50V", "C15849", 16.4, 10.4, 0, {"1": "PREVGH", "2": "GND"}),
     "D1": ("SOD-123", "MBR0530", "C77336", 20.5, 11.4, 180, {"1": "X", "2": "PREVGL"}),
     "C11": ("C_0603", "1uF 50V", "C15849", 16.4, 12.0, 0, {"1": "PREVGL", "2": "GND"}),
-    "L1": ("C167794", "47uH 500mA", "C167794", 29.5, 8.0, 0, {"1": "3V3", "2": "N"}),
+    "L1": ("C167794", "68uH 450mA", "C167796", 29.5, 8.0, 0, {"1": "3V3", "2": "N"}),
 }
 
 
@@ -481,7 +483,7 @@ class Router:
 
 
 DEFAULT_ORDER = ["SCK", "MOSI", "CS", "DC", "RST", "BUSY", "VCOM", "PREVGL", "VSL", "PREVGH", "VSH1",
-                 "VDD", "3V3", "GDR", "RESE", "VSH2", "N", "X"]   # GND 不在这里:B.Cu 整面铺铜,焊盘各打一个过孔
+                 "VPP", "VDD", "3V3", "GDR", "RESE", "VSH2", "N", "X"]   # GND 不在这里:B.Cu 整面铺铜,焊盘各打一个过孔
 
 
 def snap(v):
@@ -756,6 +758,57 @@ def fp_sexp(ref, netids, pads):
     return ax, ay, rot, body, val
 
 
+LABEL_H = 1.0
+LABEL_MARGIN = 0.3        # 丝印到焊盘的最小间距
+
+
+def place_labels(pads):
+    """为每个元件找一个放编号的位置:先试元件的右、上、下、左,再试四个角,不行就逐步拉远;
+    不能压任何焊盘、固定孔、标题文字,也不能出板。返回 {ref: (x, y)}(文字中心,F 面坐标)。"""
+    m = LABEL_MARGIN
+    obstacles = [(p.cx - p.hw - m, p.cy - p.hh - m, p.cx + p.hw + m, p.cy + p.hh + m) for p in pads]
+    for (hx, hy) in HOLES:
+        r = HOLE_D / 2 + 0.6
+        obstacles.append((hx - r, hy - r, hx + r, hy + r))
+    obstacles.append((30.0 - 10.5, 1.6 - 0.7, 30.0 + 10.5, 1.6 + 0.7))   # 标题 matter-tbr e-paper v0
+    placed = {}
+
+    def free(cx, cy, w):
+        x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - LABEL_H / 2, cy + LABEL_H / 2
+        if x0 < 0.8 or x1 > BOARD_W - 0.8 or y0 < 0.8 or y1 > BOARD_H - 0.8:
+            return False
+        return not any(x0 < b[2] and x1 > b[0] and y0 < b[3] and y1 > b[1] for b in obstacles)
+
+    for ref in PARTS:
+        mine = [p for p in pads if p.ref == ref]
+        x0 = min(p.cx - p.hw for p in mine)
+        x1 = max(p.cx + p.hw for p in mine)
+        y0 = min(p.cy - p.hh for p in mine)
+        y1 = max(p.cy + p.hh for p in mine)
+        w = len(ref) * 1.0 + 0.2
+        gap = m + 0.05
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        chosen = None
+        for extra in [i * 0.2 for i in range(0, 16)]:
+            for (cx, cy) in ((x1 + gap + w / 2 + extra, my), (mx, y0 - gap - LABEL_H / 2 - extra),
+                             (mx, y1 + gap + LABEL_H / 2 + extra), (x0 - gap - w / 2 - extra, my),
+                             (x1 + gap + w / 2 + extra, y1 + gap + LABEL_H / 2 + extra),
+                             (x1 + gap + w / 2 + extra, y0 - gap - LABEL_H / 2 - extra),
+                             (x0 - gap - w / 2 - extra, y1 + gap + LABEL_H / 2 + extra),
+                             (x0 - gap - w / 2 - extra, y0 - gap - LABEL_H / 2 - extra)):
+                if free(cx, cy, w):
+                    chosen = (cx, cy)
+                    break
+            if chosen:
+                break
+        if chosen is None:
+            raise SystemExit(f"找不到 {ref} 的丝印位置")
+        placed[ref] = chosen
+        w2 = w / 2
+        obstacles.append((chosen[0] - w2 - 0.1, chosen[1] - LABEL_H / 2 - 0.1, chosen[0] + w2 + 0.1, chosen[1] + LABEL_H / 2 + 0.1))
+    return placed
+
+
 def write_pcb(pads, router, netids, outdir):
     L = []
     L.append('(kicad_pcb (version 20241229) (generator "gen_board.py") (generator_version "1.0")')
@@ -844,6 +897,12 @@ def write_pcb(pads, router, netids, outdir):
     arc(r, H, k, H - k, 0, H - r)
     arc(0, r, k, k, r, 0)
 
+    # 元件编号丝印(F.SilkS):字高 1.0、线宽 0.15(嘉立创的最小值);放在元件旁边不压焊盘的位置
+    for ref, (lx, ly) in place_labels(pads).items():
+        a = A(lx, ly)
+        L.append(f'  (gr_text "{ref}" (at {f(a[0])} {f(a[1])} 0) (layer "F.SilkS") (uuid "{uid()}") '
+                 f'(effects (font (size 1 1) (thickness 0.15))))')
+
     # 固定孔(不镀铜)
     for (hx, hy) in HOLES:
         a = A(hx, hy)
@@ -891,8 +950,14 @@ FP_NAMES = {
     "C5213739": "FPC-SMD_24P-P0.50_HCTL_HC-FPC-05-10-24RLTAG",
     "C167794": "IND-SMD_L4.0-W4.0_FNR4012S",
     "HDR-2x6": "HDR-TH_12P-P2.54-V-F-R2-C6",
-    "R_0603": "R0603", "C_0603": "C0603", "SOT-323": "SOT-323", "SOD-123": "SOD-123",
+    "R_0603": "R0603", "C_0603": "C0603", "C_1206": "C1206", "SOT-323": "SOT-323", "SOD-123": "SOD-123",
 }
+
+
+# 嘉立创零件库里 3D 模型的 0° 方向和 KiCad 封装不同,贴片时要补的角度(在嘉立创 3D 预览里核对过)。
+# J1(C36191,2x6 排母):库里的模型是横着的 6 列 × 2 行,本板的焊盘是 2 列 × 6 行,要转 90°。
+# Q1(C469327,SOT-323):预览里方向反了,补 180°。
+CPL_ROT_OFFSET = {"J1": 90, "Q1": 180}
 
 
 def write_bom_cpl(outdir):
@@ -914,7 +979,8 @@ def write_bom_cpl(outdir):
                 x1, y1 = j4_pos(1)
                 x2, y2 = j4_pos(12)
                 kx, ky = (x1 + x2) / 2, (y1 + y2) / 2
-            w.writerow([ref, f"{kx:.3f}mm", f"{BOARD_H - ky:.3f}mm", "Top", int(rot) % 360])
+            rot = (int(rot) + CPL_ROT_OFFSET.get(ref, 0)) % 360
+            w.writerow([ref, f"{kx:.3f}mm", f"{BOARD_H - ky:.3f}mm", "Top", rot])
 
 
 def main():

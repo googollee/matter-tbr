@@ -7,6 +7,12 @@ Portions of firmware/ are derived from the Matter SDK (project-chip/connectedhom
 examples/thread-br-app/esp32, Copyright Project CHIP Authors, licensed under the
 Apache License, Version 2.0. Modified files carry a "Modified by" notice.
 
+firmware/main/qrcodegen/ is the QR Code generator library (C) by Project Nayuki, MIT License
+(https://www.nayuki.io/page/qr-code-generator-library). firmware/main/include/font8x8_basic.h is the
+8x8 bitmap font by Daniel Hepper (public domain), modified to be static const.
+firmware/main/include/ssd1681_waveshare_1in54_lut.h is from the Espressif esp_lcd_ssd1681 example
+(Unlicense OR CC0-1.0).
+
 This project is not Matter certified. Use of the Matter SDK does not convey the right
 to identify any product as Matter compliant or certified. Matter trademarks and logos
 belong to the Connectivity Standards Alliance.

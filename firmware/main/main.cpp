@@ -15,11 +15,12 @@
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
  *
- *    Modified by Googol Lee (2026): added the BOOT button handler (Button.h).
+ *    Modified by Googol Lee (2026): added the BOOT button handler (Button.h) and the e-paper status display (Display.h).
  */
 
 #include "Button.h"
 #include "DebugShell.h"
+#include "Display.h"
 #include "DeviceCallbacks.h"
 #include <platform/OpenThread/GenericThreadBorderRouterDelegate.h>
 
@@ -95,6 +96,7 @@ static void InitServer(intptr_t context)
     char borderRouterName[] = "Espressif-ThreadBR";
     sThreadBRDelegate->SetThreadBorderRouterName(CharSpan(borderRouterName));
     sThreadBRMgmtInstance->Init();
+    DisplaySetServerReady();
 }
 
 extern "C" void app_main()
@@ -104,14 +106,18 @@ extern "C" void app_main()
     if (err != ESP_OK)
     {
         ESP_LOGE(TAG, "nvs_flash_init() failed: %s", esp_err_to_name(err));
+        DisplaySetFault();
         return;
     }
     err = esp_event_loop_create_default();
     if (err != ESP_OK)
     {
         ESP_LOGE(TAG, "esp_event_loop_create_default() failed: %s", esp_err_to_name(err));
+        DisplaySetFault();
         return;
     }
+
+    InitDisplay();
 
     ESP_LOGI(TAG, "==================================================");
     ESP_LOGI(TAG, "chip-esp32-thread-br-example starting");
@@ -121,6 +127,7 @@ extern "C" void app_main()
     if (DeviceLayer::Internal::ESP32Utils::InitWiFiStack() != CHIP_NO_ERROR)
     {
         ESP_LOGE(TAG, "Failed to initialize the Wi-Fi stack");
+        DisplaySetFault();
         return;
     }
 #endif
@@ -141,6 +148,7 @@ extern "C" void app_main()
     if (error != CHIP_NO_ERROR)
     {
         ESP_LOGE(TAG, "device.Init() failed: %" CHIP_ERROR_FORMAT, error.Format());
+        DisplaySetFault();
         return;
     }
 

@@ -14,6 +14,8 @@
  *    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
+ *
+ *    Modified by Googol Lee (2026): tells the status display when the border router is up.
  */
 
 /**
@@ -24,6 +26,7 @@
  **/
 
 #include "DeviceCallbacks.h"
+#include "Display.h"
 #include "common/Esp32ThreadInit.h"
 #include "platform/ESP32/OpenthreadLauncher.h"
 #include "platform/ThreadStackManager.h"
@@ -57,5 +60,6 @@ void AppDeviceCallbacksDelegate::OnIPv6ConnectivityEstablished(void)
         esp_openthread_border_router_init();
         esp_openthread_lock_release();
         sThreadBRInitialized = true;
+        DisplaySetBorderRouterReady();
     }
 }

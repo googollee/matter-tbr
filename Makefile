@@ -35,7 +35,7 @@ OPENSCAD ?= openscad
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure
+.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure board
 
 help: ## 列出所有命令
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -128,6 +128,12 @@ enclosure: venv ## 用 config/ 的配对码渲染外壳(base.stl、lid.stl)到 o
 	$(PY) $(ROOT)/scripts/gen_enclosure_data.py --verify $(ENC_OUT)/base.log
 	@echo "已生成 $(ENC_OUT)/base.stl 和 lid.stl"
 
+# 墨水屏插板:生成 KiCad 工程、跑 DRC、导出嘉立创下单文件到 out/board/。
+# 需要 kicad-cli(KiCad 9 以上),不需要 SDK。第一次自动布线要 1-10 分钟,结果缓存在 out/board/route.cache
+board: venv ## 生成墨水屏插板的 KiCad 工程和嘉立创下单文件到 out/board/(需要 kicad-cli)
+	@command -v kicad-cli >/dev/null || { echo "找不到 kicad-cli(安装 KiCad 9 以上)"; exit 1; }
+	PY=$(PY) $(ROOT)/board/build.sh
+
 ha-test: venv-test ## 跑 HA 集成的全部测试(ARGS 传给 pytest)
 	$(PY) -m pytest homeassistant/tests -o asyncio_mode=auto $(ARGS)
 
@@ -135,3 +141,6 @@ fw-test: ## 固件逻辑的主机端单元测试(不需要 ESP-IDF)
 	@mkdir -p $(FW_TEST_BUILD)
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -o $(FW_TEST_BUILD)/button_logic_test $(FW_DIR)/test/button_logic_test.cpp
 	$(FW_TEST_BUILD)/button_logic_test
+	$(CC) -c -O1 -o $(FW_TEST_BUILD)/qrcodegen.o $(FW_DIR)/main/qrcodegen/qrcodegen.c
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -o $(FW_TEST_BUILD)/display_test $(FW_DIR)/test/display_test.cpp $(FW_TEST_BUILD)/qrcodegen.o
+	$(FW_TEST_BUILD)/display_test

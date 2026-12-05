@@ -21,7 +21,7 @@ review: ../review.md#adr
 - 开发板没有板载显示屏，外接只能通过扩展排针，插板不需要改动开发板。
 - 墨水屏断电后保留最后显示的内容，状态不变时不需要持续刷新。
 - 检索嘉立创元件库（2026-12）没有找到可直接贴片的墨水屏整件，屏幕只能作为裸屏自购；板子上的其余元件可以由嘉立创一次完成。
-- 能确认采购渠道的是 Waveshare 的 1.54 英寸裸屏，选用它。SSD1681 这一控制器型号来自同款屏的规格书和 Espressif 的示例，见[参考资料](../reference/README.md)。
+- 能确认采购渠道的是 Waveshare 的 1.54 英寸裸屏，选用它。SSD1681 这一控制器型号来自 Espressif 的示例，见[参考资料](../reference/README.md)。
 - Espressif 的 [`esp_lcd_ssd1681`](https://components.espressif.com/components/espressif/esp_lcd_ssd1681) 实现了 `esp_lcd` 面板接口，覆盖初始化、刷新和休眠；它的 [LVGL 示例](https://components.espressif.com/components/espressif/esp_lcd_ssd1681/examples/epaper_lvgl_demo)使用 Waveshare 1.54 英寸 V2 屏，自己编写同样的驱动没有额外收益。
 
 ## 备选方案
@@ -29,10 +29,6 @@ review: ../review.md#adr
 ### 保留 WS2812 状态灯（未采纳）
 
 只能靠颜色和闪烁表达状态，用户要查表才能辨认，也无法显示配对二维码。
-
-### Good Display GDEY0154D67 屏（未采纳）
-
-与 Waveshare 屏同为 1.54 英寸、SSD1681 控制器，但没有确认采购渠道，不保留两种屏。
 
 ### 自己编写 SSD1681 驱动（未采纳）
 
