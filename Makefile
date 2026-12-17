@@ -35,7 +35,7 @@ OPENSCAD ?= openscad
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure board
+.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure board board-sim
 
 help: ## 列出所有命令
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -133,6 +133,13 @@ enclosure: venv ## 用 config/ 的配对码渲染外壳(base.stl、lid.stl)到 o
 board: venv ## 生成墨水屏插板的 KiCad 工程和嘉立创下单文件到 out/board/(需要 kicad-cli)
 	@command -v kicad-cli >/dev/null || { echo "找不到 kicad-cli(安装 KiCad 9 以上)"; exit 1; }
 	PY=$(PY) $(ROOT)/board/build.sh
+
+# 重新生成板子,再用最新的板子跑升压电路仿真并按 board/sim/params.toml 的判据检查,结果在 out/board/sim/。
+# 需要 kicad-cli 和 ngspice;先跑 board/sim 的单元测试(不需要这两个工具)
+board-sim: board ## 重新生成板子并仿真升压电路,按判据检查(需要 kicad-cli、ngspice)
+	@command -v ngspice >/dev/null || { echo "找不到 ngspice(macOS: brew install ngspice)"; exit 1; }
+	$(PY) -m unittest discover -s $(ROOT)/board/sim -p 'test_*.py'
+	$(PY) $(ROOT)/board/sim/run.py $(OUT)/board/epaper.kicad_pcb $(OUT)/board/sim
 
 ha-test: venv-test ## 跑 HA 集成的全部测试(ARGS 传给 pytest)
 	$(PY) -m pytest homeassistant/tests -o asyncio_mode=auto $(ARGS)

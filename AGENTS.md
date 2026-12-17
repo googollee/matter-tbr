@@ -12,5 +12,6 @@
 
 - 文档：`python3 docs/check.py`
 - 代码：`make fw-test`、`make ha-test`、`make component`（与 CI 一致）
+- 墨水屏插板（`board/` 下的改动）：`make board-sim`（需要 kicad-cli 和 ngspice，不在 CI 里）
 
 检查命令未填写时，告诉用户缺少这一项检查，不要自行猜测命令。

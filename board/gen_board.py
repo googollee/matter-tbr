@@ -15,8 +15,9 @@
 
 封装来源:
   - 0603 阻容、SOT-323、SOD-123、2x6 排母:KiCad 官方封装库
-  - FPC 座 C5213739、电感 C167794:嘉立创EDA/EasyEDA 官方库(https://lceda.cn/、https://easyeda.com)
+  - 电感 C167794:嘉立创EDA/EasyEDA 官方库(https://lceda.cn/、https://easyeda.com)
     的焊盘数据,由 easyeda_fp.json 转换而来
+  - FPC 座 C262683:按厂商规格书(钜硕 JUSHUO AFC24-S24FIA-00)的推荐焊盘图画
 """
 import csv
 import heapq
@@ -33,22 +34,27 @@ import os
 KICAD_FP = Path(os.environ.get("KICAD_FOOTPRINTS", "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints"))
 
 # ---------------------------------------------------------------- 板型
-BOARD_W = 49.0          # X_dev 0..49;开发板宽 51 mm,FPC 绕板边要占约 1–2 mm,所以板子不超出 49
+BOARD_W = 49.0          # 板子右边缘,也是和开发板坐标换算的基准(X_dev 0 对应这里)
+BOARD_X0 = 0.5          # 板子左边缘(FPC 绕边的一侧),实际板宽 BOARD_W - BOARD_X0 = 48.5
 BOARD_H = 40.0          # Y_dev 7..47
 BOARD_Y1 = 47.0
 CORNER_R = 1.5
 HOLE_D = 2.2            # 固定孔(M2 螺钉的通孔,不镀铜)
-HOLES = [(2.5, 2.5), (BOARD_W - 2.5, 2.5), (2.5, BOARD_H - 2.5), (BOARD_W - 2.5, BOARD_H - 2.5)]   # 四角,F 面坐标
+HOLES = [(BOARD_X0 + 2.5, 2.5), (BOARD_W - 2.5, 2.5), (BOARD_X0 + 2.5, BOARD_H - 2.5), (BOARD_W - 2.5, BOARD_H - 2.5)]   # 四角,F 面坐标
 HOLE_CL = 0.25          # 孔壁到铜的最小间距
 OX, OY = 20.0, 150.0    # 板子在 KiCad 页面里的偏移(只影响文件里的绝对坐标)
 
-STUB_X = 9.55   # FPC 出线伸到的 x
-FPC_SHIFT = 6.0   # J2 及其出线整体向板边挪的距离;屏的 FPC 不开槽,直接绕板边(左边)到 F 面
+LSHIFT = 2.1    # 除 J1 外的元件和出线整体离开左板边挪的距离:J2 座子深,插线口要离板边 4 mm(FPC 补强板要在板边内平放)
+TITLE_X = 30.0 + LSHIFT   # 标题丝印的中心 x,跟着元件一起挪,免得压到 R1 的焊盘
+STUB_X = 9.55 + LSHIFT   # FPC 出线伸到的 x
+FPC_SHIFT = 4.4 - LSHIFT   # J2 向板边挪的距离。插线口朝左板边,距板边 4 mm;屏的 FPC 绕板边到 F 面插入
+SCREEN_X0 = 3.0   # 屏幕左边(出 FPC 的短边)的 x 坐标,离板左边缘 SCREEN_X0 - BOARD_X0;和插线口位置一起决定 FPC 长度够不够
 
 # 工艺
 W = 0.25        # 线宽
 CL = 0.15       # 间距
 VIA_D, VIA_DR = 0.6, 0.3
+VIA_PAD_GAP = 0.15   # 过孔环到焊盘的最小距离
 EDGE_CL = 0.3
 GRID = 0.1
 G0 = 0.05       # 格点中心 = G0 + GRID * i
@@ -127,7 +133,7 @@ def smd_pad(name, x, y, w, h, shape="roundrect", rr=0.25):
 
 
 def easyeda_fp():
-    """FPC 座(C5213739)和电感(C167794)的焊盘,单位 mm,原点取 EasyEDA 封装原点。"""
+    """电感(C167794)的焊盘,单位 mm,原点取 EasyEDA 封装原点。"""
     d = json.loads((HERE / "easyeda_fp.json").read_text())
     out = {}
     for lcsc, data in d.items():
@@ -145,6 +151,7 @@ def easyeda_fp():
 
 
 FP_LIB = {
+    "C262683": lambda: fpc_pads(),
     "R_0603": lambda: lib_pads(KICAD_FP / "Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod"),
     "C_0603": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_0603_1608Metric.kicad_mod"),
     "C_1206": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_1206_3216Metric.kicad_mod"),
@@ -153,6 +160,17 @@ FP_LIB = {
     "HDR-2x6": lambda: lib_pads(KICAD_FP / "Connector_PinSocket_2.54mm.pretty/PinSocket_2x06_P2.54mm_Vertical.kicad_mod"),
 }
 _ee = None
+
+
+def fpc_pads():
+    """C262683(JUSHUO AFC24-S24FIA-00,双面接触、前插后翻,高 2.0)。0° 时信号焊盘在 +y、插线口朝 -y,
+    1 脚在 +x(规格书俯视图转 180°)。尺寸取规格书推荐焊盘图:信号 0.30x1.20、间距 0.5;
+    固定焊盘 1.80x2.00,中心距 14.80(1 脚中心到固定焊盘外沿 2.55);信号焊盘外沿到固定焊盘外沿 4.75,
+    所以两排中心距 3.15。原点取在信号焊盘中心线上(y=1.25),固定焊盘中心 y=-1.90。25、26 是固定焊盘。"""
+    pads = [smd_pad(str(n), 5.75 - 0.5 * (n - 1), 1.25, 0.30, 1.20, shape="rect") for n in range(1, 25)]
+    pads += [smd_pad("25", -7.40, -1.90, 1.80, 2.00, shape="rect"),
+             smd_pad("26", 7.40, -1.90, 1.80, 2.00, shape="rect")]
+    return pads
 
 
 def get_pads(fp):
@@ -181,33 +199,35 @@ J4_NETS = {1: "GND", 2: "GND", 4: "3V3", 5: "MOSI", 6: "SCK", 9: "CS", 10: "DC",
 # ref: (footprint, value, lcsc, kx, ky, rot, {pad: net})
 PARTS = {
     "J1": ("HDR-2x6", "2x6 female", "C36191", 0, 0, 0, None),   # 焊盘按位置单独算
-    "J2": ("C5213739", "FPC 24P 0.5mm", "C5213739", 10.605 - FPC_SHIFT, 20.0, 270, None),
-    # 布局参照 Waveshare 官方 1.54" 模块:去耦电容排成一列紧挨 FPC 座,每个脚直接朝右出线(从座子下面穿过),
-    # J4 信号(9-14 脚)沿中间走廊直接去 J1。GDR、RESE、PREVGH、PREVGL 四个脚的对手元件在走廊上面,
-    # 它们的出线从座子左边(板边一侧)嵌套地绕上去,不穿过信号走廊。
-    # 电容列(FPC 24、22、20、19、18 脚,从上到下):VCOM、VSL、VSH1、VPP、VDD
-    "C12": ("C_0603", "1uF 50V", "C15849", 11.6, 13.0, 0, {"1": "VCOM", "2": "GND"}),
-    "C10": ("C_0603", "1uF 50V", "C15849", 11.6, 14.1, 0, {"1": "VSL", "2": "GND"}),
-    "C9": ("C_0603", "1uF 50V", "C15849", 11.6, 15.2, 0, {"1": "VSH1", "2": "GND"}),
-    "C13": ("C_0603", "1uF 50V", "C15849", 11.6, 16.3, 0, {"1": "VPP", "2": "GND"}),
-    "C7": ("C_0603", "1uF 50V", "C15849", 11.6, 17.4, 0, {"1": "VDD", "2": "GND"}),
+    "J2": ("C262683", "FPC 24P 0.5mm", "C262683", 10.6 - FPC_SHIFT, 20.0, 90, None),
+    # 布局参照 Waveshare 官方 1.54" 模块:接 FPC 脚的电容排成一列紧挨 FPC 座,顺序和脚号一致、等间距,
+    # 升压电路放在电容列上方旁边,三个二极管排成一列。J4 信号(9-14 脚)沿中间走廊直接去 J1。
+    # GDR、RESE 两个脚的对手元件在走廊上面,出线从座子下面往左穿出,在固定焊盘和信号焊脚之间嵌套地绕上去,不穿过信号走廊。
+    # 电容列(FPC 24 到 18 脚,从上到下):VCOM、PREVGL、VSL、PREVGH、VSH1、VPP、VDD
+    "C12": ("C_0603", "1uF 50V", "C15849", 14.0, 10.35, 0, {"1": "VCOM", "2": "GND"}),
+    "C10": ("C_0603", "1uF 50V", "C15849", 14.0, 12.65, 0, {"1": "VSL", "2": "GND"}),
+    "C9": ("C_0603", "1uF 50V", "C15849", 14.0, 14.95, 0, {"1": "VSH1", "2": "GND"}),
+    "C13": ("C_0603", "1uF 50V", "C15849", 14.0, 16.1, 0, {"1": "VPP", "2": "GND"}),
+    "C7": ("C_0603", "1uF 50V", "C15849", 14.0, 17.25, 0, {"1": "VDD", "2": "GND"}),
     # 3V3 去耦(FPC 15、16 脚)
-    "C6": ("C_0603", "100nF 50V", "C14663", 15.6, 17.7, 0, {"1": "3V3", "2": "GND"}),
-    "C4": ("C_1206", "4.7uF 50V", "C29823", 19.6, 17.7, 0, {"1": "3V3", "2": "GND"}),
+    "C6": ("C_0603", "100nF 50V", "C14663", 16.8, 17.7, 0, {"1": "3V3", "2": "GND"}),
+    "C4": ("C_1206", "4.7uF 50V", "C29823", 22.4, 17.7, 0, {"1": "3V3", "2": "GND"}),
     # FPC 5 脚:VSH2
-    "C2": ("C_0603", "1uF 50V", "C15849", 11.6, 23.4, 0, {"1": "VSH2", "2": "GND"}),
+    "C2": ("C_0603", "1uF 50V", "C15849", 14.0, 23.75, 0, {"1": "VSH2", "2": "GND"}),
     # 升压电路(走廊上面)
-    "R1": ("R_0603", "10K", "C25804", 16.5, 1.8, 0, {"1": "GDR", "2": "GND"}),
-    "Q1": ("SOT-323", "SI1308EDL", "C469327", 16.5, 4.5, 0, {"1": "GDR", "2": "RESE", "3": "N"}),
-    "R2": ("R_0603", "3R", "C23157", 16.5, 7.2, 0, {"1": "RESE", "2": "GND"}),
-    "C3": ("C_1206", "4.7uF 50V", "C29823", 21.0, 4.5, 0, {"1": "N", "2": "X"}),
-    "D2": ("SOD-123", "MBR0530", "C77336", 26.0, 4.5, 0, {"1": "GND", "2": "X"}),   # 阳极(2 脚)接 X、阴极接地,和 Waveshare 参考电路一致
-    "D3": ("SOD-123", "MBR0530", "C77336", 20.5, 9.0, 0, {"1": "PREVGH", "2": "N"}),
-    "C5": ("C_0603", "1uF 50V", "C15849", 16.4, 10.4, 0, {"1": "PREVGH", "2": "GND"}),
-    "D1": ("SOD-123", "MBR0530", "C77336", 20.5, 11.4, 180, {"1": "X", "2": "PREVGL"}),
-    "C11": ("C_0603", "1uF 50V", "C15849", 16.4, 12.0, 0, {"1": "PREVGL", "2": "GND"}),
-    "L1": ("C167794", "68uH 450mA", "C167796", 29.5, 8.0, 0, {"1": "3V3", "2": "N"}),
+    "R1": ("R_0603", "10K", "C25804", 18.4, 2.0, 0, {"1": "GDR", "2": "GND"}),
+    "Q1": ("SOT-323", "SI1308EDL", "C469327", 18.4, 4.6, 0, {"1": "GDR", "2": "RESE", "3": "N"}),
+    "R2": ("R_0603", "3R", "C23157", 18.4, 7.2, 0, {"1": "RESE", "2": "GND"}),
+    "C3": ("C_1206", "4.7uF 50V", "C29823", 23.0, 4.4, 0, {"1": "N", "2": "X"}),
+    "D2": ("SOD-123", "MBR0530", "C77336", 23.0, 9.4, 0, {"1": "GND", "2": "X"}),   # 阳极(2 脚)接 X、阴极接地,和 Waveshare 参考电路一致
+    "D3": ("SOD-123", "MBR0530", "C77336", 23.0, 11.8, 0, {"1": "PREVGH", "2": "N"}),
+    "C5": ("C_0603", "1uF 50V", "C15849", 14.0, 13.8, 0, {"1": "PREVGH", "2": "GND"}),
+    "D1": ("SOD-123", "MBR0530", "C77336", 23.0, 7.0, 180, {"1": "X", "2": "PREVGL"}),
+    "C11": ("C_0603", "1uF 50V", "C15849", 14.0, 11.5, 0, {"1": "PREVGL", "2": "GND"}),
+    "L1": ("C167794", "68uH 450mA", "C167796", 31.0, 7.0, 180, {"1": "3V3", "2": "N"}),
 }
+# 除 J1(按开发板坐标定位)和 J2(已含 FPC_SHIFT)外,元件整体右移 LSHIFT
+PARTS = {ref: (v if ref in ("J1", "J2") else (*v[:3], v[3] + LSHIFT, *v[4:])) for ref, v in PARTS.items()}
 
 
 def j4_pos(p):
@@ -251,8 +271,10 @@ def build_pads():
         if ref == "J2":
             for d in get_pads(fp):
                 n = int(d["name"])
-                net = FPC_NETS.get(n) if n <= 24 else None
-                pads.append(Pad(ref, d, kx, ky, rot, net))
+                # 座子转了 180°,焊盘编号和屏的 FPC 脚号上下相反:焊盘 n 接 FPC 25-n 脚
+                pin = 25 - n if n <= 24 else None
+                pads.append(Pad(ref, d, kx, ky, rot, FPC_NETS.get(pin)))
+                pads[-1].fpc = pin
             continue
         for d in get_pads(fp):
             pads.append(Pad(ref, d, kx, ky, rot, nets.get(d["name"])))
@@ -290,6 +312,14 @@ class Router:
         for p in pads:
             self._pad(p)
         self._pad_exact(pads)
+        # 过孔不落在任何焊盘上(同网络也不行):孔没有塞孔,回流时焊锡会漏进去
+        self.novia = np.zeros((NI, NJ), dtype=bool)
+        for p in pads:
+            m = VIA_D / 2 + VIA_PAD_GAP
+            i0, i1 = idx_range(p.cx - p.hw - m, p.cx + p.hw + m, NI)
+            j0, j1 = idx_range(p.cy - p.hh - m, p.cy + p.hh + m, NJ)
+            if i0 <= i1 and j0 <= j1:
+                self.novia[i0:i1 + 1, j0:j1 + 1] = True
 
     def _mark(self, arr, layer, x0, y0, x1, y1, net):
         i0, i1 = idx_range(x0, x1, NI)
@@ -308,7 +338,7 @@ class Router:
         mv = EDGE_CL + VIA_D / 2
         for layer in (0, 1):
             for arr, mm in ((self.occT, m), (self.occV, mv)):
-                self._mark(arr, layer, -1, -1, mm, BOARD_H + 1, -1)
+                self._mark(arr, layer, -1, -1, BOARD_X0 + mm, BOARD_H + 1, -1)
                 self._mark(arr, layer, BOARD_W - mm, -1, BOARD_W + 1, BOARD_H + 1, -1)
                 self._mark(arr, layer, -1, -1, BOARD_W + 1, mm, -1)
                 self._mark(arr, layer, -1, BOARD_H - mm, BOARD_W + 1, BOARD_H + 1, -1)
@@ -345,7 +375,6 @@ class Router:
                 j0, j1 = idx_range(p.cy - p.hh, p.cy + p.hh, NJ)
                 if i0 <= i1 and j0 <= j1:
                     self.occT[layer, i0:i1 + 1, j0:j1 + 1] = net
-                    # 焊盘本身上允许放过孔会造成孔在焊盘里,这里不允许
 
     def pad_cells(self, p, layer):
         i0, i1 = idx_range(p.cx - p.hw, p.cx + p.hw, NI)
@@ -354,12 +383,17 @@ class Router:
 
     def add_track(self, layer, x0, y0, x1, y1, net):
         self.tracks.append((layer, x0, y0, x1, y1, net))
-        lx, hx = min(x0, x1), max(x0, x1)
-        ly, hy = min(y0, y1), max(y0, y1)
         mt = CL + W
         mv = CL + W / 2 + VIA_D / 2
-        self._mark(self.occT, layer, lx - mt, ly - mt, hx + mt, hy + mt, net)
-        self._mark(self.occV, layer, lx - mv, ly - mv, hx + mv, hy + mv, net)
+        # 斜线分成小段标记占用:整条的外接矩形太大,会把斜线旁的空地也算成占用
+        n = max(1, int(math.ceil(min(abs(x1 - x0), abs(y1 - y0)) / 0.2)))
+        for k in range(n):
+            ax, bx = x0 + (x1 - x0) * k / n, x0 + (x1 - x0) * (k + 1) / n
+            ay, by = y0 + (y1 - y0) * k / n, y0 + (y1 - y0) * (k + 1) / n
+            lx, hx = min(ax, bx), max(ax, bx)
+            ly, hy = min(ay, by), max(ay, by)
+            self._mark(self.occT, layer, lx - mt, ly - mt, hx + mt, hy + mt, net)
+            self._mark(self.occV, layer, lx - mv, ly - mv, hx + mv, hy + mv, net)
 
     def add_via(self, x, y, net):
         self.vias.append((x, y, net))
@@ -435,7 +469,7 @@ class Router:
                     prev[(l, ni, nj, nd)] = (l, i, j, d)
                     heapq.heappush(pq, (ng + h(ni, nj), ng, l, ni, nj, nd))
             o0, o1 = occV[0, i, j], occV[1, i, j]
-            if (o0 == 0 or o0 == net) and (o1 == 0 or o1 == net):
+            if not self.novia[i, j] and (o0 == 0 or o0 == net) and (o1 == 0 or o1 == net):
                 ol = 1 - l
                 t = occT[ol, i, j]
                 if t == 0 or t == net:
@@ -490,21 +524,37 @@ def snap(v):
     return G0 + GRID * round((v - G0) / GRID)
 
 
-# 顶端的斜线拉长:同一对线的斜角相同(保持平行),两对之间错开
-TOP_C = {2: 5.7, 3: 5.7, 21: 3.6, 23: 3.6}
+# 绕上去的两条线顶端的斜线长度;两条保持平行
+TOP_C = {2: 5.7, 3: 5.0}
+# 接电容的脚:FPC 脚 -> (对接的电容, 斜线起点 x)。起点从上到下依次靠右,斜线之间保持间距。
+# 23、21(PREVGL、PREVGH)的电容 C11、C5 在右边一列,y 取在 C12/C10、C10/C9 的缝里,出线穿过缝直达
+CAP_PINS = {n: (ref, x0 + LSHIFT) for n, (ref, x0) in {24: ("C12", 8.2), 23: ("C11", 8.4), 22: ("C10", 8.6), 21: ("C5", 8.8), 20: ("C9", 9.0),
+            19: ("C13", 9.2), 18: ("C7", 9.4), 5: ("C2", 9.55)}.items()}
+# 出线要比 STUB_X 伸得远的脚:BUSY 水平走过 C2 右侧再下行,VSH2 才能在正面直连 C2
+LONG_STUBS = {9: 14.55 + LSHIFT}   # 要落在布线格点上(G0 + GRID 的整数倍)
 CHAMFER = 0.6   # 底端拐角的斜角,45°,不出现直角
-LEFT_ROWS = {2: 5.15, 3: 5.75, 21: 8.95, 23: 9.55}   # 从座子左边绕上去的脚 -> 水平排的 y,最靠下的脚在最外、排最高
+LEFT_ROWS = {2: 3.95, 3: 5.25}   # 从座子下面往左穿出、再绕上去的 FPC 脚 -> 水平排的 y(和 Q1 的 1、2 脚对齐,直着接入),最靠下的脚在最外、排最高
 
 
 def fanout_plan(pads):
-    """FPC 每个用到的脚预置一条出线。默认水平朝右(远离板边)引出到 x=STUB_X;
-    LEFT_ROWS 里的脚(GDR、RESE、PREVGH、PREVGL)从座子左边嵌套地绕上去,避开中间的信号走廊。
+    """FPC 每个用到的脚预置一条出线(键是 FPC 脚号)。默认水平朝右(远离板边)引出到 x=STUB_X;
+    LEFT_ROWS 里的脚(GDR、RESE)从座子下面往左穿出、嵌套地绕上去,避开中间的信号走廊;
+    接电容的脚按 CAP_PINS 直接引到电容上。
     嵌套规则:脚越靠下,竖线越靠外(x 越小)、排越高(y 越小),这样互不交叉。"""
-    j2 = {int(p.d["name"]): p for p in pads if p.ref == "J2" and p.net}
+    j2 = {p.fpc: p for p in pads if p.ref == "J2" and p.net}
     plan = {}
     for n, p in j2.items():
-        if n not in LEFT_ROWS and n != 16:
-            plan[n] = [(p.cx, p.cy), (STUB_X, p.cy)]
+        if n not in LEFT_ROWS and n not in CAP_PINS and n != 16:
+            plan[n] = [(p.cx, p.cy), (LONG_STUBS.get(n, STUB_X), p.cy)]
+
+    def pad1_x(ref):            # 0603 的 1 脚(左焊盘)里偏左的位置
+        return PARTS[ref][3] - 0.975
+
+    for n, (ref, x0) in CAP_PINS.items():
+        p, y = j2[n], PARTS[ref][4]
+        plan[n] = [(p.cx, p.cy), (x0, p.cy), (x0 + abs(y - p.cy), y), (pad1_x(ref), y)]
+    # 电容和焊脚同高时会出现重复点,去掉,免得生成 0 长度的线段
+    plan = {n: [q for i, q in enumerate(pts) if i == 0 or math.dist(q, pts[i - 1]) > 1e-3] for n, pts in plan.items()}
     # 16 脚(3V3)斜着并入 15 脚的出线,两脚本来就是同一网络
     if 15 in j2 and 16 in j2:
         a, b = j2[16], j2[15]
@@ -512,10 +562,10 @@ def fanout_plan(pads):
     outer_first = sorted((n for n in LEFT_ROWS if n in j2), key=lambda n: -j2[n].cy)
     for idx, n in enumerate(outer_first):
         p = j2[n]
-        kt = snap(p.cx - 2.4 + 0.4 * idx)
+        kt = snap(p.cx - 1.8 + 0.4 * idx)   # 竖线走在座子下面,固定焊盘和信号焊脚之间
         row, c = LEFT_ROWS[n], CHAMFER
         c2 = TOP_C[n]
-        plan[n] = [(p.cx, p.cy), (kt + c, p.cy), (kt, p.cy - c), (kt, row + c2), (kt + c2, row), (14.05, row)]
+        plan[n] = [(p.cx, p.cy), (kt + c, p.cy), (kt, p.cy - c), (kt, row + c2), (kt + c2, row), (15.25 + LSHIFT, row)]
     return plan
 
 
@@ -539,12 +589,16 @@ def route_once(pads, netids, order, verbose=False):
     # 预置出线
     stub = {}   # (ref, pad) -> cells
     for n, pts in fanout_plan(pads).items():
-        pad = next(p for p in pads if p.ref == "J2" and p.d["name"] == str(n))
+        pad = next(p for p in pads if p.ref == "J2" and p.fpc == n)
         nid = netids[pad.net]
         for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
             r.add_track(0, x0, y0, x1, y1, nid)
         if n != 16:
-            stub[("J2", str(n))] = seg_cells(pts)
+            cs = seg_cells(pts)
+            # 出线停在电容焊盘里的:后续从焊盘外最近的一点接出,过孔才有地方放
+            while len(cs) > 1 and r.novia[cs[-1][1], cs[-1][2]]:
+                cs.pop()
+            stub[("J2", pad.d["name"])] = cs
     failed = []
     # GND:每个 SMD 焊盘接一个过孔到 B.Cu 铺铜(通孔焊盘直接接铺铜)
     gid = netids["GND"]
@@ -559,7 +613,7 @@ def route_once(pads, netids, order, verbose=False):
         dst = []
         for i in range(max(0, ci - R), min(NI, ci + R)):
             for j in range(max(0, cj - R), min(NJ, cj + R)):
-                if all(r.occV[l, i, j] in (0, gid) and r.occT[l, i, j] in (0, gid) for l in (0, 1)):
+                if not r.novia[i, j] and all(r.occV[l, i, j] in (0, gid) and r.occT[l, i, j] in (0, gid) for l in (0, 1)):
                     dst.append((0, i, j))
         path = r.route_cells(gid, cs, dst, box_mm=6, src_dir={st[-1]: 0} if st else None) if dst else None
         if not path:
@@ -569,7 +623,7 @@ def route_once(pads, netids, order, verbose=False):
         _, i, j, _ = path[-1]
         r.add_via(cx_of(i), cx_of(j), gid)
     for name in order:
-        plist = [p for p in bynet.get(name, []) if not (p.ref == "J2" and p.d["name"] == "16")]
+        plist = [p for p in bynet.get(name, []) if not (p.ref == "J2" and p.fpc == 16)]
         if len(plist) < 2:
             continue
         nid = netids[name]
@@ -719,6 +773,104 @@ def postprocess(router, pads, netids):
             break
     print(f"postprocess: +{len(extra)} pad links, -{removed} dangling segments", file=sys.stderr)
 
+def _seg_point(a, b, p):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    ln2 = dx * dx + dy * dy
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / ln2)) if ln2 else 0.0
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _clear(a, b, layer, net, router, pads, name):
+    """线段 a-b 和异网的焊盘、过孔、走线是否满足间距(按 0.02 mm 采样)。"""
+    n = max(1, int(math.dist(a, b) / 0.02))
+    pts = [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n + 1)]
+    need = CL + W / 2 - 1e-3
+    for p in pads:
+        if p.net == name or (layer == 1 and not p.tht):
+            continue
+        for (x, y) in pts:
+            if p.tht and p.d["shape"] == "circle":
+                d = math.hypot(x - p.cx, y - p.cy) - p.hw
+            else:
+                d = math.hypot(max(0.0, abs(x - p.cx) - p.hw), max(0.0, abs(y - p.cy) - p.hh))
+            if d < need:
+                return False
+    for (vx, vy, vn) in router.vias:
+        if vn != net and _seg_point(a, b, (vx, vy)) < need + VIA_D / 2:
+            return False
+    for (l, x0, y0, x1, y1, n2) in router.tracks:
+        if l == layer and n2 != net and any(_seg_point((x0, y0), (x1, y1), q) < CL + W - 1e-3 for q in pts):
+            return False
+    return True
+
+
+def bevel_corners(router, pads, netids, size=0.8):
+    """布线器只限制相邻两步转 45°,两个 45° 紧挨着时看起来仍是直角。找出这样的拐角
+    (两条直线段互相垂直,中间至多隔着很短的线段),改成一条长斜线。"""
+    inv = {v: k for k, v in netids.items()}
+    tr = router.tracks
+    short = 0.35
+
+    def key(p):
+        return (round(p[0], 3), round(p[1], 3))
+
+    def adjacency():
+        adj = {}
+        for i, (layer, x0, y0, x1, y1, net) in enumerate(tr):
+            a, b = (x0, y0), (x1, y1)
+            adj.setdefault((layer, key(a)), []).append((i, b))
+            adj.setdefault((layer, key(b)), []).append((i, a))
+        return adj
+
+    def find():
+        adj = adjacency()
+        for i, (layer, x0, y0, x1, y1, net) in enumerate(tr):
+            for s, e in (((x0, y0), (x1, y1)), ((x1, y1), (x0, y0))):
+                if math.dist(s, e) <= short:
+                    continue
+                used, node, prev = [i], e, i
+                while len(adj[(layer, key(node))]) == 2:
+                    j, other = next(x for x in adj[(layer, key(node))] if x[0] != prev)
+                    used.append(j)
+                    if math.dist(node, other) > short:
+                        u = ((e[0] - s[0]) / math.dist(s, e), (e[1] - s[1]) / math.dist(s, e))
+                        v = ((other[0] - node[0]) / math.dist(node, other), (other[1] - node[1]) / math.dist(node, other))
+                        if abs(u[0] * v[0] + u[1] * v[1]) < 0.01:
+                            yield layer, net, used, s, e, node, other, u, v
+                        break
+                    node, prev = other, j
+
+    done, left = 0, []
+    while True:
+        for layer, net, used, s, e, node, other, u, v in find():
+            # 两条直线的交点 k
+            t = (node[0] - s[0]) * u[0] + (node[1] - s[1]) * u[1]
+            k = (s[0] + u[0] * t, s[1] + u[1] * t)
+            room = min(math.dist(s, k), math.dist(k, other))
+            d = min(size, room)
+            old = [tr[i] for i in used]
+            tr[:] = [t_ for i, t_ in enumerate(tr) if i not in used]
+            while d >= 0.3:
+                a = (k[0] - u[0] * d, k[1] - u[1] * d)
+                b = (k[0] + v[0] * d, k[1] + v[1] * d)
+                new = [(p, q) for p, q in ((s, a), (a, b), (b, other)) if math.dist(p, q) > 1e-3]
+                if all(_clear(p, q, layer, net, router, pads, inv[net]) for p, q in new if (p, q) == (a, b)):
+                    break
+                d -= 0.1
+            if d >= 0.3:
+                tr.extend((layer, p[0], p[1], q[0], q[1], net) for p, q in new)
+                done += 1
+                break
+            tr.extend(old)
+            left.append((inv[net], key(k)))
+        else:
+            break
+        left = []
+    print(f"bevel: {done} corners", file=sys.stderr)
+    if left:
+        raise SystemExit(f"这些直角放不下斜角:{sorted(set(left))}")
+
+
 # ---------------------------------------------------------------- 输出 KiCad
 def f(v):
     return f"{v:.4f}".rstrip("0").rstrip(".")
@@ -760,6 +912,8 @@ def fp_sexp(ref, netids, pads):
 
 LABEL_H = 1.0
 LABEL_MARGIN = 0.3        # 丝印到焊盘的最小间距
+# 电容列的编号固定在元件左右两侧交替放(-1 左,1 右),同一侧相邻编号间距翻倍,不会挤在一起
+LABEL_SIDE = {"C12": -1, "C11": 1, "C10": -1, "C5": 1, "C9": -1, "C13": 1, "C7": -1}
 
 
 def place_labels(pads):
@@ -770,16 +924,17 @@ def place_labels(pads):
     for (hx, hy) in HOLES:
         r = HOLE_D / 2 + 0.6
         obstacles.append((hx - r, hy - r, hx + r, hy + r))
-    obstacles.append((30.0 - 10.5, 1.6 - 0.7, 30.0 + 10.5, 1.6 + 0.7))   # 标题 matter-tbr e-paper v0
+    obstacles.append((TITLE_X - 10.5, 1.6 - 0.7, TITLE_X + 10.5, 1.6 + 0.7))   # 标题 matter-tbr e-paper v1
     placed = {}
 
     def free(cx, cy, w):
         x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - LABEL_H / 2, cy + LABEL_H / 2
-        if x0 < 0.8 or x1 > BOARD_W - 0.8 or y0 < 0.8 or y1 > BOARD_H - 0.8:
+        if x0 < BOARD_X0 + 0.8 or x1 > BOARD_W - 0.8 or y0 < 0.8 or y1 > BOARD_H - 0.8:
             return False
         return not any(x0 < b[2] and x1 > b[0] and y0 < b[3] and y1 > b[1] for b in obstacles)
 
-    for ref in PARTS:
+    # 固定侧边的先放,其余编号避开它们
+    for ref in sorted(PARTS, key=lambda r: r not in LABEL_SIDE):
         mine = [p for p in pads if p.ref == ref]
         x0 = min(p.cx - p.hw for p in mine)
         x1 = max(p.cx + p.hw for p in mine)
@@ -789,7 +944,13 @@ def place_labels(pads):
         gap = m + 0.05
         mx, my = (x0 + x1) / 2, (y0 + y1) / 2
         chosen = None
-        for extra in [i * 0.2 for i in range(0, 16)]:
+        if ref in LABEL_SIDE:
+            side = LABEL_SIDE[ref]
+            cx = (x1 + gap + w / 2) if side > 0 else (x0 - gap - w / 2)
+            if not free(cx, my, w):
+                raise SystemExit(f"{ref} 的丝印按 LABEL_SIDE 放不下")
+            chosen = (cx, my)
+        for extra in [] if chosen else [i * 0.2 for i in range(0, 16)]:
             for (cx, cy) in ((x1 + gap + w / 2 + extra, my), (mx, y0 - gap - LABEL_H / 2 - extra),
                              (mx, y1 + gap + LABEL_H / 2 + extra), (x0 - gap - w / 2 - extra, my),
                              (x1 + gap + w / 2 + extra, y1 + gap + LABEL_H / 2 + extra),
@@ -819,7 +980,7 @@ def write_pcb(pads, router, netids, outdir):
              '(1 "F.Mask" user) (3 "B.Mask" user) (17 "Dwgs.User" user "User.Drawings") (19 "Cmts.User" user "User.Comments") '
              '(25 "Edge.Cuts" user) (27 "Margin" user) (31 "F.CrtYd" user "F.Courtyard") (29 "B.CrtYd" user "B.Courtyard") '
              '(35 "F.Fab" user) (33 "B.Fab" user))')
-    ax0, ay0 = A(0, BOARD_H)
+    ax0, ay0 = A(BOARD_X0, BOARD_H)   # Gerber/钻孔/CPL 的原点:板子左下角
     L.append(f'  (setup (pad_to_mask_clearance 0) (aux_axis_origin {f(ax0)} {f(ay0)}) '
              f'(pcbplotparams (layerselection 0x00010fc_ffffffff) (outputformat 1) (outputdirectory "")))')
     L.append('  (net 0 "")')
@@ -857,7 +1018,7 @@ def write_pcb(pads, router, netids, outdir):
 
     # B.Cu 整面 GND 铺铜
     m = 0.4
-    pts = [A(m, m), A(BOARD_W - m, m), A(BOARD_W - m, BOARD_H - m), A(m, BOARD_H - m)]
+    pts = [A(BOARD_X0 + m, m), A(BOARD_W - m, m), A(BOARD_W - m, BOARD_H - m), A(BOARD_X0 + m, BOARD_H - m)]
     L.append(f'  (zone (net {netids["GND"]}) (net_name "GND") (layer "B.Cu") (uuid "{uid()}") (hatch edge 0.5) '
              f'(connect_pads (clearance 0.25)) (min_thickness 0.2) (filled_areas_thickness no) '
              f'(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.4)) '
@@ -888,14 +1049,15 @@ def write_pcb(pads, router, netids, outdir):
     r = CORNER_R
     Wd, H = BOARD_W, BOARD_H
     k = r * (1 - math.sqrt(0.5))
-    line(r, 0, Wd - r, 0)
+    X0 = BOARD_X0
+    line(X0 + r, 0, Wd - r, 0)
     line(Wd, r, Wd, H - r)
-    line(Wd - r, H, r, H)
-    line(0, H - r, 0, r)
+    line(Wd - r, H, X0 + r, H)
+    line(X0, H - r, X0, r)
     arc(Wd - r, 0, Wd - k, k, Wd, r)
     arc(Wd, H - r, Wd - k, H - k, Wd - r, H)
-    arc(r, H, k, H - k, 0, H - r)
-    arc(0, r, k, k, r, 0)
+    arc(X0 + r, H, X0 + k, H - k, X0, H - r)
+    arc(X0, r, X0 + k, k, X0 + r, 0)
 
     # 元件编号丝印(F.SilkS):字高 1.0、线宽 0.15(嘉立创的最小值);放在元件旁边不压焊盘的位置
     for ref, (lx, ly) in place_labels(pads).items():
@@ -911,7 +1073,7 @@ def write_pcb(pads, router, netids, outdir):
         L.append("  )")
 
     # B 面丝印:屏幕轮廓(37.32 x 31.8,FPC 在靠近 J4 一侧的短边),和文字
-    px0, px1 = 1.0, 38.32      # 屏幕在 F 面坐标里的 x 范围:左边离板边 1 mm(丝印不能压板边),FPC 从左边出来绕到 F 面
+    px0, px1 = SCREEN_X0, SCREEN_X0 + 37.32   # 屏幕在 F 面坐标里的 x 范围,FPC 从左边出来绕到 F 面
     py0, py1 = BOARD_Y1 - 42.9, BOARD_Y1 - 11.1
     for (a, b, c, d) in ((px0, py0, px1, py0), (px1, py0, px1, py1), (px1, py1, px0, py1), (px0, py1, px0, py0)):
         line(a, b, c, d, layer="B.SilkS", w=0.2)
@@ -919,10 +1081,10 @@ def write_pcb(pads, router, netids, outdir):
     L.append(f'  (gr_text "E-PAPER 1.54 SCREEN" (at {f(a[0])} {f(a[1])} 0) (layer "B.SilkS") (uuid "{uid()}") '
              f'(effects (font (size 1.2 1.2) (thickness 0.2)) (justify mirror)))')
     a = A(24.0, 2.2)
-    L.append(f'  (gr_text "FPC WRAPS LEFT EDGE" (at {f(a[0])} {f(a[1])} 0) (layer "B.SilkS") (uuid "{uid()}") '
+    L.append(f'  (gr_text "FPC WRAPS RIGHT EDGE" (at {f(a[0])} {f(a[1])} 0) (layer "B.SilkS") (uuid "{uid()}") '
              f'(effects (font (size 1 1) (thickness 0.15)) (justify mirror)))')
-    a = A(30.0, 1.6)
-    L.append(f'  (gr_text "matter-tbr e-paper v0" (at {f(a[0])} {f(a[1])} 0) (layer "F.SilkS") (uuid "{uid()}") '
+    a = A(TITLE_X, 1.6)
+    L.append(f'  (gr_text "matter-tbr e-paper v1" (at {f(a[0])} {f(a[1])} 0) (layer "F.SilkS") (uuid "{uid()}") '
              f'(effects (font (size 1 1) (thickness 0.15))))')
     L.append(")")
     (Path(outdir) / "epaper.kicad_pcb").write_text("\n".join(L) + "\n")
@@ -947,7 +1109,7 @@ def write_project(outdir):
 
 
 FP_NAMES = {
-    "C5213739": "FPC-SMD_24P-P0.50_HCTL_HC-FPC-05-10-24RLTAG",
+    "C262683": "FPC-SMD_24P-P0.50_JUSHUO_AFC24-S24FIA-00",
     "C167794": "IND-SMD_L4.0-W4.0_FNR4012S",
     "HDR-2x6": "HDR-TH_12P-P2.54-V-F-R2-C6",
     "R_0603": "R0603", "C_0603": "C0603", "C_1206": "C1206", "SOT-323": "SOT-323", "SOD-123": "SOD-123",
@@ -980,7 +1142,7 @@ def write_bom_cpl(outdir):
                 x2, y2 = j4_pos(12)
                 kx, ky = (x1 + x2) / 2, (y1 + y2) / 2
             rot = (int(rot) + CPL_ROT_OFFSET.get(ref, 0)) % 360
-            w.writerow([ref, f"{kx:.3f}mm", f"{BOARD_H - ky:.3f}mm", "Top", rot])
+            w.writerow([ref, f"{kx - BOARD_X0:.3f}mm", f"{BOARD_H - ky:.3f}mm", "Top", rot])
 
 
 def main():
@@ -995,7 +1157,7 @@ def main():
     route_src = src[src.index("# ---------------------------------------------------------------- 布线"):
                     src.index("def _in_pad")]
     layout = {r: (v[0], v[3], v[4], v[5], v[6]) for r, v in PARTS.items()}   # 不含值和料号
-    sig = hashlib.md5(repr((layout, HOLES, HOLE_D, FPC_SHIFT, STUB_X, BOARD_W, BOARD_H, W, CL, FPC_NETS, J4_NETS, route_src)).encode()).hexdigest()
+    sig = hashlib.md5(repr((layout, HOLES, HOLE_D, FPC_SHIFT, LSHIFT, STUB_X, BOARD_W, BOARD_X0, BOARD_H, W, CL, FPC_NETS, J4_NETS, route_src)).encode()).hexdigest()
     cache = out / "route.cache"
     router = None
     if cache.exists():
@@ -1011,6 +1173,7 @@ def main():
         router, failed = route_all(pads, netids)
         cache.write_bytes(pickle.dumps(dict(sig=sig, tracks=router.tracks, vias=router.vias, failed=failed)))
     postprocess(router, pads, netids)
+    bevel_corners(router, pads, netids)
     write_pcb(pads, router, netids, out)
     write_bom_cpl(out)
     write_project(out)

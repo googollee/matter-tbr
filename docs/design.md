@@ -102,7 +102,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 ### 状态显示对照表
 
-满足 [F-012](prd.md#f-012) 的对照表要求。显示文字为一行英文，使用内置的 ASCII 字体。固件尚未实现状态的判定，各状态的触发条件在实现时补入本表。
+满足 [F-012](prd.md#f-012) 的对照表要求。显示文字为一行英文，使用内置的 ASCII 字体。
 
 | 状态 | 显示文字 | 含义 | 用户该做什么 |
 | --- | --- | --- | --- |
@@ -124,11 +124,13 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 | 项 | 内容 |
 | --- | --- |
-| 外形 | 49 × 40 mm，宽度不超出开发板的 51 mm |
+| 外形 | 48.5 × 40 mm，宽度不超出开发板的 51 mm |
 | 连接 | 2×6 排母接 J4 的 1–12 脚，板子悬在开发板上方，元件面朝下 |
 | 固定孔 | 四角各一个 M2（孔径 2.2 mm），孔心距相邻两边各 2.5 mm |
 | 屏幕 | 粘在朝上的一面；FPC 从靠 USB 口一侧的板边折到元件面，插入板上的 FPC 座，板上不开孔 |
 | 高度 | 板底面离开发板 PCB 上表面约 11 mm（J4 塑料座加排母） |
+| FPC 座 | 24 脚 0.5 mm、双面接触、后掀式；插线口朝屏 FPC 出线的板边，离板边 4 mm |
+| 升压电路 | 电感升压加二极管电荷泵，产生屏需要的正负高压（PREVGH、PREVGL，目标约 ±20 V）：L1 68 µH、Q1 Si1308EDL、D1–D3 MBR0530、R2 3 Ω，元件和值与 [Waveshare 转接板原理图](reference/waveshare-1.54inch-e-paper-module-schematic.pdf)一致；仿真检查方法见 `board/README.md` |
 
 固件用到的 GPIO（J4 引脚与屏 FPC 的完整对应见 `board/README.md`）：
 

@@ -1,0 +1,117 @@
+# 墨水屏插板升压电路仿真的假设和判据。电路本身(元件、值、网络)和走线长度都取自 out/board/epaper.kicad_pcb,
+# 这里只放人为选定的东西:控制器行为、器件模型、寄生系数、负载、通过条件。
+
+[boost]
+# 参与仿真的元件(位号)。其余元件(屏侧电容、J1/J2 自身)不进网表。
+parts = ["L1", "Q1", "R1", "R2", "C3", "C4", "C5", "C6", "C11", "D1", "D2", "D3"]
+# 只作为连接端点引用、不进网表的元件(J1 供电来源、J2 屏接口)
+external = ["J1", "J2"]
+# 接在这些网络上的元件必须出现在 parts 或 external 里,否则仿真直接报错(防止新增的元件被悄悄忽略)
+guard_nets = ["3V3", "N", "X", "PREVGH", "PREVGL", "GDR", "RESE"]
+# 容量要按直流偏压降额的电容:接在这些网络上的电容乘 derate(50 V 的 0603 X5R 在 20 V 偏压下只剩一半左右)
+derate_nets = ["N", "X", "PREVGH", "PREVGL"]
+
+# MOSFET 三个脚接的网络(按网络名取脚,不依赖脚号)
+[boost.q]
+ref = "Q1"
+gate = "GDR"
+source = "RESE"
+drain = "N"
+
+# 二极管:焊盘号。SOD-123 的 1 脚是阴极、2 脚是阳极
+[boost.diode]
+cathode_pad = "1"
+anode_pad = "2"
+
+# 走线寄生:每条按"近端焊盘"到"远端焊盘"沿铜走线的最短长度,折成串联 R 和 L。
+# 远端焊盘单独成一个节点,近端留在网络节点上;写成 'REF.PAD' 或 'REF:NET'。
+[[trace]]
+name = "3V3 供电"
+near = "L1.1"
+far = "J1:3V3"
+[[trace]]
+name = "N(开关节点)"
+near = "L1.2"
+far = "Q1.3"
+[[trace]]
+name = "PREVGH"
+near = "D3.1"
+far = "C5.1"
+[[trace]]
+name = "PREVGL"
+near = "D1.2"
+far = "C11.1"
+[[trace]]
+name = "GDR(栅极)"
+near = "J2:GDR"
+far = "Q1.1"
+[[trace]]
+name = "RESE(采样)"
+near = "R2.1"
+far = "Q1.2"
+
+[parasitics]
+l_per_mm = 0.8e-9     # H/mm,0.25 mm 线宽、1 oz、靠近完整地平面的经验值
+r_per_mm = 1.9e-3     # Ω/mm,0.25 mm 线宽、1 oz 铜
+via_l = 0.5e-9        # 每个过孔
+via_r = 2e-3
+
+[controller]
+# 行为模型:固定频率和占空比的时钟,PREVGH 高于目标就停(跳周期)。真实控制器是 SSD1681 内部的,这里只是近似。
+f = 100e3
+duty = 0.40
+vgate = 3.3
+rg = 20.0             # 栅极驱动内阻
+target = 22.0         # PREVGH 的调节目标,V
+sense_pin = "C5.1"    # 控制器看 PREVGH 的位置(屏一侧)
+high_pin = "C5.1"     # 正负压的负载接这里
+low_pin = "C11.1"
+
+[supply]
+vin = 3.3
+rsrc = 0.05           # 开发板 3V3 的内阻
+
+[models]
+# 器件模型是手写的近似值,不是厂商模型
+mos = "NMOS (LEVEL=1 VTO=0.9 KP=0.6 LAMBDA=0.02 CBD=15p CGSO=30p CGDO=15p)"
+diode = "D (IS=2e-6 N=1.05 RS=0.25 CJO=50p VJ=0.4 M=0.5 BV=30 IBV=1m)"
+l_dcr = 0.9           # 电感直流电阻 Ω
+
+[sim]
+tstop = 12e-3
+window = 3e-3         # 统计最后这么长一段
+
+# 情形:gate=true 的要通过全部判据,false 的只出报告。
+# 负载按手册推算:模块工作电流 1.5 mA、刷新一次最多 8 mAs,折到 PREVGH、PREVGL 每路约 0.1~0.5 mA;标称取 0.5 mA,悲观 1 mA 留余量,重载 2 mA 只作参考
+[[case]]
+id = "nominal"
+name = "标称"
+load_ma = 0.5
+l_scale = 1.0
+derate = 0.5
+vin = 3.3
+gate = true
+[[case]]
+id = "pessimistic"
+name = "悲观"
+load_ma = 1.0
+l_scale = 2.0
+derate = 0.4
+vin = 3.0
+gate = true
+[[case]]
+id = "heavy"
+name = "重载"
+load_ma = 2.0
+l_scale = 1.0
+derate = 0.5
+vin = 3.3
+gate = false
+
+[limits]
+prevgh_min = 20.0          # PREVGH 平均值至少这么高,V(手册 VGH 设置 20 V;芯片内部稳压器的压差手册没写)
+prevgl_max = -20.0         # PREVGL 平均值至多这么高(负压),V
+diode_vr_rated = 30.0      # MBR0530 反向耐压,V
+fet_vds_rated = 30.0       # SI1308EDL 漏源耐压,V
+derate_factor = 0.8        # 二极管反压、MOSFET 漏源电压不超过额定值的这个比例
+inductor_ipk_factor = 1.0  # L1 峰值电流不超过额定电流(取自值字符串里的 450mA)的这个比例
