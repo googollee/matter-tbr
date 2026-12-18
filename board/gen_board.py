@@ -17,7 +17,7 @@
   - 0603 阻容、SOT-323、SOD-123、2x6 排母:KiCad 官方封装库
   - 电感 C167794:嘉立创EDA/EasyEDA 官方库(https://lceda.cn/、https://easyeda.com)
     的焊盘数据,由 easyeda_fp.json 转换而来
-  - FPC 座 C262683:按厂商规格书(钜硕 JUSHUO AFC24-S24FIA-00)的推荐焊盘图画
+  - FPC 座 C262643:按厂商规格书(钜硕 JUSHUO AFC07-S24ECA-00)的推荐焊盘图画
 """
 import csv
 import heapq
@@ -151,7 +151,7 @@ def easyeda_fp():
 
 
 FP_LIB = {
-    "C262683": lambda: fpc_pads(),
+    "C262643": lambda: fpc_pads(),
     "R_0603": lambda: lib_pads(KICAD_FP / "Resistor_SMD.pretty/R_0603_1608Metric.kicad_mod"),
     "C_0603": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_0603_1608Metric.kicad_mod"),
     "C_1206": lambda: lib_pads(KICAD_FP / "Capacitor_SMD.pretty/C_1206_3216Metric.kicad_mod"),
@@ -163,13 +163,16 @@ _ee = None
 
 
 def fpc_pads():
-    """C262683(JUSHUO AFC24-S24FIA-00,双面接触、前插后翻,高 2.0)。0° 时信号焊盘在 +y、插线口朝 -y,
-    1 脚在 +x(规格书俯视图转 180°)。尺寸取规格书推荐焊盘图:信号 0.30x1.20、间距 0.5;
-    固定焊盘 1.80x2.00,中心距 14.80(1 脚中心到固定焊盘外沿 2.55);信号焊盘外沿到固定焊盘外沿 4.75,
-    所以两排中心距 3.15。原点取在信号焊盘中心线上(y=1.25),固定焊盘中心 y=-1.90。25、26 是固定焊盘。"""
-    pads = [smd_pad(str(n), 5.75 - 0.5 * (n - 1), 1.25, 0.30, 1.20, shape="rect") for n in range(1, 25)]
-    pads += [smd_pad("25", -7.40, -1.90, 1.80, 2.00, shape="rect"),
-             smd_pad("26", 7.40, -1.90, 1.80, 2.00, shape="rect")]
+    """C262643(JUSHUO AFC07-S24ECA-00,上接触、抽拉式,高 2.0)。0° 时信号焊盘在 +y、插线口朝 -y,
+    1 脚在 +x(规格书俯视图转 180°)。尺寸取规格书推荐焊盘图:信号 0.30x1.20、间距 0.5(1 脚到 24 脚中心距 11.50);
+    固定焊盘 2.20x3.30,中心距 14.70(信号焊盘两端各外推 0.50 到固定焊盘内沿);
+    信号焊盘外端到固定焊盘外沿 4.42,固定焊盘内沿比信号焊盘外端缩进 1.12。
+    原点取在插线口一侧固定焊盘外沿的中线上再往里 2.90(和旧座子的外沿位置对齐,插线口离板边的距离不变):
+    固定焊盘外沿 y=-2.90、内沿 y=+0.40、中心 y=-1.25;信号焊盘外端 y=+1.52、中心 y=+0.92。
+    25、26 是固定焊盘。"""
+    pads = [smd_pad(str(n), 5.75 - 0.5 * (n - 1), 0.92, 0.30, 1.20, shape="rect") for n in range(1, 25)]
+    pads += [smd_pad("25", -7.35, -1.25, 2.20, 3.30, shape="rect"),
+             smd_pad("26", 7.35, -1.25, 2.20, 3.30, shape="rect")]
     return pads
 
 
@@ -199,7 +202,7 @@ J4_NETS = {1: "GND", 2: "GND", 4: "3V3", 5: "MOSI", 6: "SCK", 9: "CS", 10: "DC",
 # ref: (footprint, value, lcsc, kx, ky, rot, {pad: net})
 PARTS = {
     "J1": ("HDR-2x6", "2x6 female", "C36191", 0, 0, 0, None),   # 焊盘按位置单独算
-    "J2": ("C262683", "FPC 24P 0.5mm", "C262683", 10.6 - FPC_SHIFT, 20.0, 90, None),
+    "J2": ("C262643", "FPC 24P 0.5mm", "C262643", 10.6 - FPC_SHIFT, 20.0, 90, None),
     # 布局参照 Waveshare 官方 1.54" 模块:接 FPC 脚的电容排成一列紧挨 FPC 座,顺序和脚号一致、等间距,
     # 升压电路放在电容列上方旁边,三个二极管排成一列。J4 信号(9-14 脚)沿中间走廊直接去 J1。
     # GDR、RESE 两个脚的对手元件在走廊上面,出线从座子下面往左穿出,在固定焊盘和信号焊脚之间嵌套地绕上去,不穿过信号走廊。
@@ -562,7 +565,7 @@ def fanout_plan(pads):
     outer_first = sorted((n for n in LEFT_ROWS if n in j2), key=lambda n: -j2[n].cy)
     for idx, n in enumerate(outer_first):
         p = j2[n]
-        kt = snap(p.cx - 1.8 + 0.4 * idx)   # 竖线走在座子下面,固定焊盘和信号焊脚之间
+        kt = snap(p.cx - 4.7 + 0.5 * idx)   # 竖线走在固定焊盘的插线口一侧(固定焊盘 3.3 深,和信号焊盘之间没有空隙可走)
         row, c = LEFT_ROWS[n], CHAMFER
         c2 = TOP_C[n]
         plan[n] = [(p.cx, p.cy), (kt + c, p.cy), (kt, p.cy - c), (kt, row + c2), (kt + c2, row), (15.25 + LSHIFT, row)]
@@ -1109,7 +1112,7 @@ def write_project(outdir):
 
 
 FP_NAMES = {
-    "C262683": "FPC-SMD_24P-P0.50_JUSHUO_AFC24-S24FIA-00",
+    "C262643": "FPC-SMD_24P-P0.50_JUSHUO_AFC07-S24ECA-00",
     "C167794": "IND-SMD_L4.0-W4.0_FNR4012S",
     "HDR-2x6": "HDR-TH_12P-P2.54-V-F-R2-C6",
     "R_0603": "R0603", "C_0603": "C0603", "C_1206": "C1206", "SOT-323": "SOT-323", "SOD-123": "SOD-123",
@@ -1119,7 +1122,7 @@ FP_NAMES = {
 # 嘉立创零件库里 3D 模型的 0° 方向和 KiCad 封装不同,贴片时要补的角度(在嘉立创 3D 预览里核对过)。
 # J1(C36191,2x6 排母):库里的模型是横着的 6 列 × 2 行,本板的焊盘是 2 列 × 6 行,要转 90°。
 # Q1(C469327,SOT-323):预览里方向反了,补 180°。
-CPL_ROT_OFFSET = {"J1": 90, "Q1": 180}
+CPL_ROT_OFFSET = {"J1": 90, "Q1": 180, "J2": 180}
 
 
 def write_bom_cpl(outdir):

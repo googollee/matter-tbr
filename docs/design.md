@@ -129,7 +129,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | 固定孔 | 四角各一个 M2（孔径 2.2 mm），孔心距相邻两边各 2.5 mm |
 | 屏幕 | 粘在朝上的一面；FPC 从靠 USB 口一侧的板边折到元件面，插入板上的 FPC 座，板上不开孔 |
 | 高度 | 板底面离开发板 PCB 上表面约 11 mm（J4 塑料座加排母） |
-| FPC 座 | 24 脚 0.5 mm、双面接触、后掀式；插线口朝屏 FPC 出线的板边，离板边 4 mm |
+| FPC 座 | 24 脚 0.5 mm、上接触、抽拉式；插线口朝屏 FPC 出线的板边，离板边 4 mm |
 | 升压电路 | 电感升压加二极管电荷泵，产生屏需要的正负高压（PREVGH、PREVGL，目标约 ±20 V）：L1 68 µH、Q1 Si1308EDL、D1–D3 MBR0530、R2 3 Ω，元件和值与 [Waveshare 转接板原理图](reference/waveshare-1.54inch-e-paper-module-schematic.pdf)一致；仿真检查方法见 `board/README.md` |
 
 固件用到的 GPIO（J4 引脚与屏 FPC 的完整对应见 `board/README.md`）：
