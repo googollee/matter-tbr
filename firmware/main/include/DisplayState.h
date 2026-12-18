@@ -19,7 +19,7 @@
 /**
  * @file DisplayState.h
  *
- * The eight device states shown on the e-paper screen, their one-line texts, and how a snapshot of the
+ * The eight device states shown on the e-paper screen, their titles and hint lines, and how a snapshot of the
  * device is resolved into one of them. No ESP-IDF or Matter dependency, so it can be unit-tested on the
  * host (see firmware/test, `make fw-test`). The mapping to user actions is in docs/design.md.
  *
@@ -91,30 +91,46 @@ inline DisplayState ResolveDisplayState(const DeviceSnapshot & s)
     return DisplayState::kReady;
 }
 
-inline const char * DisplayStateText(DisplayState state)
+// What a state shows: a title in big letters and up to three hint lines under it, as in the table in docs/design.md.
+// Hint lines are at most 12 characters, so they fit the screen at scale 2. The pairing state has one longer hint
+// line, drawn at scale 1 above the QR code.
+struct DisplayContent
+{
+    static constexpr int kMaxHintLines = 3;
+    const char * title;
+    const char * hint[kMaxHintLines];
+    int hintCount;
+};
+
+inline DisplayContent DisplayStateContent(DisplayState state)
 {
     switch (state)
     {
     case DisplayState::kStarting:
-        return "Starting";
+        return { "Starting", { "Please wait" }, 1 };
     case DisplayState::kPairing:
-        return "Pairing";
+        return { "Pairing", { "Scan with Matter app" }, 1 };
     case DisplayState::kPairingWindowClosed:
-        return "Press BOOT";
+        return { "Not paired", { "Press BOOT", "to pair" }, 2 };
     case DisplayState::kWifiConnecting:
-        return "Wi-Fi...";
+        return { "Wi-Fi", { "Connecting", "Please wait" }, 2 };
     case DisplayState::kNoNetwork:
-        return "Setting";
+        return { "No Thread", { "Create one", "in Matter", "app" }, 3 };
     case DisplayState::kThreadAttaching:
-        return "Thread...";
+        return { "Thread", { "Joining", "network..." }, 2 };
     case DisplayState::kBorderRouterNotReady:
-        return "Not ready";
+        return { "Not ready", { "Router", "starting" }, 2 };
     case DisplayState::kReady:
-        return "Ready";
+        return { "Ready", { "Wi-Fi OK", "Thread OK", "Router OK" }, 3 };
     case DisplayState::kFault:
-        return "FAULT";
+        return { "FAULT", { "Reboot, or", "hold BOOT 5s", "to reset" }, 3 };
     }
-    return "";
+    return { "", {}, 0 };
+}
+
+inline const char * DisplayStateText(DisplayState state)
+{
+    return DisplayStateContent(state).title;
 }
 
 // Only the pairing state shows the QR code under the text.

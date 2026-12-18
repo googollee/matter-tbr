@@ -23,6 +23,7 @@ review: ../review.md#adr
 - 检索嘉立创元件库（2026-12）没有找到可直接贴片的墨水屏整件，屏幕只能作为裸屏自购；板子上的其余元件可以由嘉立创一次完成。
 - 能确认采购渠道的是 Waveshare 的 1.54 英寸裸屏，选用它。SSD1681 这一控制器型号来自 Espressif 的示例，见[参考资料](../reference/README.md)。
 - Espressif 的 [`esp_lcd_ssd1681`](https://components.espressif.com/components/espressif/esp_lcd_ssd1681) 实现了 `esp_lcd` 面板接口，覆盖初始化、刷新和休眠；它的 [LVGL 示例](https://components.espressif.com/components/espressif/esp_lcd_ssd1681/examples/epaper_lvgl_demo)使用 Waveshare 1.54 英寸 V2 屏，自己编写同样的驱动没有额外收益。
+- 配对二维码用 [`qrcodegen`](https://github.com/nayuki/QR-Code-generator) 的 C 库生成：它是单文件、无依赖的小型库，Matter 配对字符串只需版本 1–5，体积和内存开销可以忽略。
 
 ## 备选方案
 
@@ -36,7 +37,7 @@ review: ../review.md#adr
 
 ### 用 LVGL 渲染（未采纳）
 
-显示内容只有一行文字和一个二维码，LVGL 带来的体积、内存和依赖维护成本不值得；自绘一位色帧缓冲即可。
+显示内容只有几行文字和一个二维码，LVGL 带来的体积、内存和依赖维护成本不值得；自绘一位色帧缓冲即可。
 
 ### 把屏幕直接接到开发板上（未采纳）
 

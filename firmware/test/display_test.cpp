@@ -91,21 +91,97 @@ static void FaultBeatsEverythingAndStartingBeatsTheRest()
     CHECK(ResolveDisplayState(s) == S::kStarting);
 }
 
+static bool Hints(DisplayState st, int count, const char * l0, const char * l1 = nullptr, const char * l2 = nullptr)
+{
+    DisplayContent c = DisplayStateContent(st);
+    const char * want[3] = { l0, l1, l2 };
+    if (c.hintCount != count)
+    {
+        return false;
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        if (std::strcmp(c.hint[i], want[i]) != 0)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void TextsMatchTheDesignTable()
 {
     CHECK(std::strcmp(DisplayStateText(S::kStarting), "Starting") == 0);
+    CHECK(Hints(S::kStarting, 1, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kPairing), "Pairing") == 0);
-    CHECK(std::strcmp(DisplayStateText(S::kPairingWindowClosed), "Press BOOT") == 0);
-    CHECK(std::strcmp(DisplayStateText(S::kWifiConnecting), "Wi-Fi...") == 0);
-    CHECK(std::strcmp(DisplayStateText(S::kNoNetwork), "Setting") == 0);
-    CHECK(std::strcmp(DisplayStateText(S::kThreadAttaching), "Thread...") == 0);
+    CHECK(Hints(S::kPairing, 1, "Scan with Matter app"));
+    CHECK(std::strcmp(DisplayStateText(S::kPairingWindowClosed), "Not paired") == 0);
+    CHECK(Hints(S::kPairingWindowClosed, 2, "Press BOOT", "to pair"));
+    CHECK(std::strcmp(DisplayStateText(S::kWifiConnecting), "Wi-Fi") == 0);
+    CHECK(Hints(S::kWifiConnecting, 2, "Connecting", "Please wait"));
+    CHECK(std::strcmp(DisplayStateText(S::kNoNetwork), "No Thread") == 0);
+    CHECK(Hints(S::kNoNetwork, 3, "Create one", "in Matter", "app"));
+    CHECK(std::strcmp(DisplayStateText(S::kThreadAttaching), "Thread") == 0);
+    CHECK(Hints(S::kThreadAttaching, 2, "Joining", "network..."));
     CHECK(std::strcmp(DisplayStateText(S::kBorderRouterNotReady), "Not ready") == 0);
+    CHECK(Hints(S::kBorderRouterNotReady, 2, "Router", "starting"));
     CHECK(std::strcmp(DisplayStateText(S::kReady), "Ready") == 0);
+    CHECK(Hints(S::kReady, 3, "Wi-Fi OK", "Thread OK", "Router OK"));
     CHECK(std::strcmp(DisplayStateText(S::kFault), "FAULT") == 0);
+    CHECK(Hints(S::kFault, 3, "Reboot, or", "hold BOOT 5s", "to reset"));
     CHECK(DisplayStateShowsQr(S::kPairing));
     CHECK(!DisplayStateShowsQr(S::kReady));
     CHECK(!DisplayStateShowsQr(S::kPairingWindowClosed));
-    CHECK(Canvas::FitScale("Press BOOT", 4) == 2);
+    CHECK(Canvas::FitScale("Not paired", 4) == 2);
+}
+
+static void EveryHintFitsTheScreen()
+{
+    const S all[] = { S::kStarting, S::kPairing, S::kPairingWindowClosed, S::kWifiConnecting, S::kNoNetwork,
+                      S::kThreadAttaching, S::kBorderRouterNotReady, S::kReady, S::kFault };
+    for (S st : all)
+    {
+        DisplayContent c = DisplayStateContent(st);
+        CHECK(c.hintCount >= 1 && c.hintCount <= DisplayContent::kMaxHintLines);
+        // the pairing hint is drawn at scale 1, all others at kHintScale
+        int scale = DisplayStateShowsQr(st) ? 1 : kHintScale;
+        for (int i = 0; i < c.hintCount; ++i)
+        {
+            CHECK(static_cast<int>(std::strlen(c.hint[i])) * 8 * scale <= Canvas::kWidth);
+        }
+    }
+}
+
+static int CountBlack(const Canvas & c, int y0, int y1)
+{
+    int n = 0;
+    for (int y = y0; y < y1; ++y)
+    {
+        for (int x = 0; x < Canvas::kWidth; ++x)
+        {
+            n += c.Get(x, y) ? 1 : 0;
+        }
+    }
+    return n;
+}
+
+static void EveryStateDrawsInsideTheScreenAndLooksDifferent()
+{
+    const S all[] = { S::kStarting, S::kPairing, S::kPairingWindowClosed, S::kWifiConnecting, S::kNoNetwork,
+                      S::kThreadAttaching, S::kBorderRouterNotReady, S::kReady, S::kFault };
+    static Canvas shots[9];
+    for (int i = 0; i < 9; ++i)
+    {
+        RenderDisplayState(shots[i], all[i], 0, [](int, int) { return false; });
+        CHECK(CountBlack(shots[i], 0, Canvas::kHeight) > 0);
+        for (int j = 0; j < i; ++j)
+        {
+            CHECK(std::memcmp(shots[i].Data(), shots[j].Data(), Canvas::kBytes) != 0);
+        }
+    }
+    // three hint lines under a title still leave margin above and below
+    CHECK(CountBlack(shots[8], 0, kDisplayMargin) == 0);
+    CHECK(CountBlack(shots[8], Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
 }
 
 static void FirstRefreshIsFullThenPartialUntilTenMinutes()
@@ -209,11 +285,13 @@ static void PairingStateDrawsQrBelowTheText()
 
     Canvas c;
     RenderDisplayState(c, S::kPairing, size, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
-    // find the bounding box of the code under the text (the finder pattern makes the top-left module black)
-    int px = (Canvas::kHeight - (kDisplayMargin + 8 * 3 + kDisplayMargin)) / (size + 8);
-    int x0 = (Canvas::kWidth - size * px) / 2;
-    int y0 = kDisplayMargin + 8 * 3 + kDisplayMargin + 4 * px;
-    CHECK(px >= 4);
+    // one 1x hint line sits between the 3x title and the code; the code keeps 5 px modules
+    int top = kDisplayMargin + 8 * 3 + kQrHintGap + 8 + kDisplayMargin;
+    int px  = (Canvas::kHeight - top) / (size + 8);
+    int x0  = (Canvas::kWidth - size * px) / 2;
+    int y0  = top + 4 * px;
+    CHECK(size == 21);
+    CHECK(px >= 5);
     CHECK(c.Get(x0, y0));                              // top-left finder module is black
     CHECK(c.Get(x0 + (size - 1) * px, y0));            // top-right finder
     CHECK(c.Get(x0, y0 + (size - 1) * px));            // bottom-left finder
@@ -238,6 +316,8 @@ int main()
     CanvasPixelsAreMsbFirstRowMajor();
     CharIsDrawnFromTheFont();
     TextFitsAndIsCentred();
+    EveryHintFitsTheScreen();
+    EveryStateDrawsInsideTheScreenAndLooksDifferent();
     NonPairingStateHasNoQr();
     PairingStateDrawsQrBelowTheText();
     std::printf("%d checks, %d failures\n", sChecks, sFailures);
