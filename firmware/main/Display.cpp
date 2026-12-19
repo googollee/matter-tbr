@@ -47,6 +47,7 @@
 #include <esp_openthread.h>
 #include <esp_openthread_lock.h>
 #include <esp_timer.h>
+#include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
@@ -203,11 +204,22 @@ DeviceSnapshot TakeSnapshot()
         s.commissioningWindowOpen = server.GetCommissioningWindowManager().IsCommissioningWindowOpen();
         s.wifiConnected          = chip::DeviceLayer::ConnectivityMgr().IsWiFiStationConnected();
         chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+        wifi_ap_record_t ap;
+        if (s.wifiConnected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
+        {
+            std::strncpy(s.wifiName, reinterpret_cast<const char *>(ap.ssid), sizeof(s.wifiName) - 1);
+        }
     }
     otInstance * ot = esp_openthread_get_instance();
     if (ot != nullptr && esp_openthread_lock_acquire(pdMS_TO_TICKS(100)))
     {
         s.threadDatasetPresent = otDatasetIsCommissioned(ot);
+        otOperationalDataset dataset;
+        if (s.threadDatasetPresent && otDatasetGetActive(ot, &dataset) == OT_ERROR_NONE &&
+            dataset.mComponents.mIsNetworkNamePresent)
+        {
+            std::strncpy(s.threadName, dataset.mNetworkName.m8, sizeof(s.threadName) - 1);
+        }
         otDeviceRole role      = otThreadGetDeviceRole(ot);
         s.threadAttached       = role == OT_DEVICE_ROLE_CHILD || role == OT_DEVICE_ROLE_ROUTER || role == OT_DEVICE_ROLE_LEADER;
         esp_openthread_lock_release();
@@ -253,6 +265,7 @@ void DisplayTask(void *)
     RefreshPolicy policy;
     bool drawn = false;
     DisplayState shown = DisplayState::kStarting;
+    DisplayLines shownLines;
     int waitPolls = 0;
     for (;; vTaskDelay(kPollInterval))
     {
@@ -261,21 +274,25 @@ void DisplayTask(void *)
             --waitPolls;
             continue;
         }
-        DisplayState state = ResolveDisplayState(TakeSnapshot());
-        if (drawn && state == shown)
+        DeviceSnapshot snapshot = TakeSnapshot();
+        DisplayState state      = ResolveDisplayState(snapshot);
+        // the pairing screen has no network lines, so a changed name must not redraw it
+        DisplayLines lines = DisplayStateShowsQr(state) ? DisplayLines() : FormatNetworkLines(state, snapshot);
+        if (drawn && state == shown && lines == shownLines)
         {
             continue;
         }
         int qrSize = DisplayStateShowsQr(state) ? MakePairingQr(qr, temp) : 0;
-        RenderDisplayState(sCanvas, state, qrSize, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
+        RenderDisplayState(sCanvas, state, lines, qrSize, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
         uint64_t now     = static_cast<uint64_t>(esp_timer_get_time()) / 1000;
         RefreshMode mode = policy.NextMode(now);
         ESP_LOGI(TAG, "show \"%s\" (%s refresh)", DisplayStateText(state), mode == RefreshMode::kFull ? "full" : "partial");
         if (Refresh(mode))
         {
             policy.MarkRefreshed(mode, now);
-            shown = state;
-            drawn = true;
+            shown      = state;
+            shownLines = lines;
+            drawn      = true;
         }
         else
         {

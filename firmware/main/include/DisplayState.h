@@ -27,6 +27,9 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstring>
+
 enum class DisplayState
 {
     kStarting,      // "Starting": firmware initialising
@@ -51,6 +54,8 @@ struct DeviceSnapshot
     bool threadDatasetPresent = false; // an active Thread dataset exists
     bool threadAttached       = false; // role is child, router or leader
     bool borderRouterReady    = false; // the border router service is initialised
+    char wifiName[33]         = {};    // SSID of the connected Wi-Fi network, empty if unknown
+    char threadName[17]       = {};    // name of the active Thread network, empty if unknown
 };
 
 // Checks in the order of the table in docs/design.md; the first state that does not hold decides.
@@ -91,41 +96,104 @@ inline DisplayState ResolveDisplayState(const DeviceSnapshot & s)
     return DisplayState::kReady;
 }
 
-// What a state shows: a title in big letters and up to three hint lines under it, as in the table in docs/design.md.
-// Hint lines are at most 12 characters, so they fit the screen at scale 2. The pairing state has one longer hint
-// line, drawn at scale 1 above the QR code.
+// What a state shows: a title in big letters and one description line under it, as in the table in docs/design.md.
+// The Wi-Fi and Thread lines come from FormatNetworkLines. Titles are at most 12 characters (16 px each) and the
+// other lines at most 23 (8 px each), so both fit the 200 px width.
 struct DisplayContent
 {
-    static constexpr int kMaxHintLines = 3;
     const char * title;
-    const char * hint[kMaxHintLines];
-    int hintCount;
+    const char * hint;
 };
+
+constexpr int kMaxLineChars = 23;
 
 inline DisplayContent DisplayStateContent(DisplayState state)
 {
     switch (state)
     {
     case DisplayState::kStarting:
-        return { "Starting", { "Please wait" }, 1 };
+        return { "Starting", "Please wait" };
     case DisplayState::kPairing:
-        return { "Pairing", { "Scan with Matter app" }, 1 };
+        return { "Pairing", "Scan with Matter app" };
     case DisplayState::kPairingWindowClosed:
-        return { "Not paired", { "Press BOOT", "to pair" }, 2 };
+        return { "Not paired", "Press BOOT to pair" };
     case DisplayState::kWifiConnecting:
-        return { "Wi-Fi", { "Connecting", "Please wait" }, 2 };
+        return { "Wi-Fi", "Please wait" };
     case DisplayState::kNoNetwork:
-        return { "No Thread", { "Create one", "in Matter", "app" }, 3 };
+        return { "No Thread", "Create in Matter app" };
     case DisplayState::kThreadAttaching:
-        return { "Thread", { "Joining", "network..." }, 2 };
+        return { "Thread", "Joining network..." };
     case DisplayState::kBorderRouterNotReady:
-        return { "Not ready", { "Router", "starting" }, 2 };
+        return { "Not ready", "Router starting" };
     case DisplayState::kReady:
-        return { "Ready", { "Wi-Fi OK", "Thread OK", "Router OK" }, 3 };
+        return { "Ready", "All OK" };
     case DisplayState::kFault:
-        return { "FAULT", { "Reboot, or", "hold BOOT 5s", "to reset" }, 3 };
+        return { "FAULT", "Reboot, or hold BOOT 5s" };
     }
-    return { "", {}, 0 };
+    return { "", "" };
+}
+
+// The two network lines under the title, "WiFi: <name>" and "Thread: <name>".
+struct DisplayLines
+{
+    char wifi[kMaxLineChars + 1]   = {};
+    char thread[kMaxLineChars + 1] = {};
+
+    bool operator==(const DisplayLines & o) const
+    {
+        return std::strcmp(wifi, o.wifi) == 0 && std::strcmp(thread, o.thread) == 0;
+    }
+    bool operator!=(const DisplayLines & o) const { return !(*this == o); }
+};
+
+// Writes `label` and `value` into out, cutting the value to fit kMaxLineChars: a value that is too long keeps its
+// start and ends in "..".
+inline void FormatLine(char * out, const char * label, const char * value)
+{
+    const size_t labelLen = std::strlen(label);
+    const size_t room     = kMaxLineChars - labelLen;
+    std::memcpy(out, label, labelLen);
+    size_t len = std::strlen(value);
+    if (len <= room)
+    {
+        std::memcpy(out + labelLen, value, len);
+    }
+    else
+    {
+        std::memcpy(out + labelLen, value, room - 2);
+        out[labelLen + room - 2] = '.';
+        out[labelLen + room - 1] = '.';
+        len                      = room;
+    }
+    out[labelLen + len] = '\0';
+}
+
+// Wi-Fi: the SSID once connected, "Connecting" while the state is "Wi-Fi connecting", otherwise "--".
+// Thread: the network name once there is a Thread network, "None" in the "no Thread network" state, otherwise "--".
+inline DisplayLines FormatNetworkLines(DisplayState state, const DeviceSnapshot & s)
+{
+    DisplayLines lines;
+    const char * wifi = "--";
+    if (s.wifiConnected)
+    {
+        wifi = s.wifiName[0] != '\0' ? s.wifiName : "Connected";
+    }
+    else if (state == DisplayState::kWifiConnecting)
+    {
+        wifi = "Connecting";
+    }
+    const char * thread = "--";
+    if (s.threadDatasetPresent)
+    {
+        thread = s.threadName[0] != '\0' ? s.threadName : "--";
+    }
+    else if (state == DisplayState::kNoNetwork)
+    {
+        thread = "None";
+    }
+    FormatLine(lines.wifi, "WiFi: ", wifi);
+    FormatLine(lines.thread, "Thread: ", thread);
+    return lines;
 }
 
 inline const char * DisplayStateText(DisplayState state)

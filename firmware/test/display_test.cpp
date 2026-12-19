@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 extern "C" {
 #include "../main/qrcodegen/qrcodegen.h"
@@ -91,65 +92,143 @@ static void FaultBeatsEverythingAndStartingBeatsTheRest()
     CHECK(ResolveDisplayState(s) == S::kStarting);
 }
 
-static bool Hints(DisplayState st, int count, const char * l0, const char * l1 = nullptr, const char * l2 = nullptr)
+static bool Hint(DisplayState st, const char * want)
 {
-    DisplayContent c = DisplayStateContent(st);
-    const char * want[3] = { l0, l1, l2 };
-    if (c.hintCount != count)
+    return std::strcmp(DisplayStateContent(st).hint, want) == 0;
+}
+
+// A snapshot that resolves to `st`, with a Wi-Fi and a Thread network name where the device would know them.
+static DeviceSnapshot SnapshotFor(DisplayState st)
+{
+    DeviceSnapshot s = AllGood();
+    std::strcpy(s.wifiName, "HomeNet");
+    std::strcpy(s.threadName, "MyThread");
+    switch (st)
     {
-        return false;
+    case S::kStarting:
+        s = DeviceSnapshot();
+        break;
+    case S::kPairing:
+        s.commissioningWindowOpen = true;
+        break;
+    case S::kPairingWindowClosed:
+        s = DeviceSnapshot();
+        s.serverReady = true;
+        break;
+    case S::kWifiConnecting:
+        s.wifiConnected = false;
+        break;
+    case S::kNoNetwork:
+        s.threadDatasetPresent = s.threadAttached = false;
+        break;
+    case S::kThreadAttaching:
+        s.threadAttached = false;
+        break;
+    case S::kBorderRouterNotReady:
+        s.borderRouterReady = false;
+        break;
+    case S::kReady:
+        break;
+    case S::kFault:
+        s.fault = true;
+        break;
     }
-    for (int i = 0; i < count; ++i)
-    {
-        if (std::strcmp(c.hint[i], want[i]) != 0)
-        {
-            return false;
-        }
-    }
-    return true;
+    return s;
 }
 
 static void TextsMatchTheDesignTable()
 {
     CHECK(std::strcmp(DisplayStateText(S::kStarting), "Starting") == 0);
-    CHECK(Hints(S::kStarting, 1, "Please wait"));
+    CHECK(Hint(S::kStarting, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kPairing), "Pairing") == 0);
-    CHECK(Hints(S::kPairing, 1, "Scan with Matter app"));
+    CHECK(Hint(S::kPairing, "Scan with Matter app"));
     CHECK(std::strcmp(DisplayStateText(S::kPairingWindowClosed), "Not paired") == 0);
-    CHECK(Hints(S::kPairingWindowClosed, 2, "Press BOOT", "to pair"));
+    CHECK(Hint(S::kPairingWindowClosed, "Press BOOT to pair"));
     CHECK(std::strcmp(DisplayStateText(S::kWifiConnecting), "Wi-Fi") == 0);
-    CHECK(Hints(S::kWifiConnecting, 2, "Connecting", "Please wait"));
+    CHECK(Hint(S::kWifiConnecting, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kNoNetwork), "No Thread") == 0);
-    CHECK(Hints(S::kNoNetwork, 3, "Create one", "in Matter", "app"));
+    CHECK(Hint(S::kNoNetwork, "Create in Matter app"));
     CHECK(std::strcmp(DisplayStateText(S::kThreadAttaching), "Thread") == 0);
-    CHECK(Hints(S::kThreadAttaching, 2, "Joining", "network..."));
+    CHECK(Hint(S::kThreadAttaching, "Joining network..."));
     CHECK(std::strcmp(DisplayStateText(S::kBorderRouterNotReady), "Not ready") == 0);
-    CHECK(Hints(S::kBorderRouterNotReady, 2, "Router", "starting"));
+    CHECK(Hint(S::kBorderRouterNotReady, "Router starting"));
     CHECK(std::strcmp(DisplayStateText(S::kReady), "Ready") == 0);
-    CHECK(Hints(S::kReady, 3, "Wi-Fi OK", "Thread OK", "Router OK"));
+    CHECK(Hint(S::kReady, "All OK"));
     CHECK(std::strcmp(DisplayStateText(S::kFault), "FAULT") == 0);
-    CHECK(Hints(S::kFault, 3, "Reboot, or", "hold BOOT 5s", "to reset"));
+    CHECK(Hint(S::kFault, "Reboot, or hold BOOT 5s"));
     CHECK(DisplayStateShowsQr(S::kPairing));
     CHECK(!DisplayStateShowsQr(S::kReady));
     CHECK(!DisplayStateShowsQr(S::kPairingWindowClosed));
-    CHECK(Canvas::FitScale("Not paired", 4) == 2);
+    CHECK(Canvas::TextWidth("Not paired", kTitleFont) == 160);
 }
 
-static void EveryHintFitsTheScreen()
+static void EveryLineFitsTheScreen()
 {
     const S all[] = { S::kStarting, S::kPairing, S::kPairingWindowClosed, S::kWifiConnecting, S::kNoNetwork,
                       S::kThreadAttaching, S::kBorderRouterNotReady, S::kReady, S::kFault };
     for (S st : all)
     {
         DisplayContent c = DisplayStateContent(st);
-        CHECK(c.hintCount >= 1 && c.hintCount <= DisplayContent::kMaxHintLines);
-        // the pairing hint is drawn at scale 1, all others at kHintScale
-        int scale = DisplayStateShowsQr(st) ? 1 : kHintScale;
-        for (int i = 0; i < c.hintCount; ++i)
-        {
-            CHECK(static_cast<int>(std::strlen(c.hint[i])) * 8 * scale <= Canvas::kWidth);
-        }
+        CHECK(Canvas::TextWidth(c.title, kTitleFont) <= Canvas::kWidth);
+        CHECK(static_cast<int>(std::strlen(c.hint)) <= kMaxLineChars);
+        CHECK(2 * kDisplayMargin + kMaxLineChars * kBodyFont.width <= Canvas::kWidth);
     }
+}
+
+static void NetworkLinesShowNamesAndStatus()
+{
+    DisplayLines l = FormatNetworkLines(S::kReady, SnapshotFor(S::kReady));
+    CHECK(std::strcmp(l.wifi, "WiFi: HomeNet") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: MyThread") == 0);
+
+    l = FormatNetworkLines(S::kStarting, SnapshotFor(S::kStarting));
+    CHECK(std::strcmp(l.wifi, "WiFi: --") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: --") == 0);
+
+    l = FormatNetworkLines(S::kPairingWindowClosed, SnapshotFor(S::kPairingWindowClosed));
+    CHECK(std::strcmp(l.wifi, "WiFi: --") == 0);
+
+    l = FormatNetworkLines(S::kWifiConnecting, SnapshotFor(S::kWifiConnecting));
+    CHECK(std::strcmp(l.wifi, "WiFi: Connecting") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: MyThread") == 0 || std::strcmp(l.thread, "Thread: --") == 0);
+
+    l = FormatNetworkLines(S::kNoNetwork, SnapshotFor(S::kNoNetwork));
+    CHECK(std::strcmp(l.wifi, "WiFi: HomeNet") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: None") == 0);
+
+    // Thread attaching still shows the network name, the border router state does not change the lines
+    l = FormatNetworkLines(S::kThreadAttaching, SnapshotFor(S::kThreadAttaching));
+    CHECK(std::strcmp(l.thread, "Thread: MyThread") == 0);
+    l = FormatNetworkLines(S::kBorderRouterNotReady, SnapshotFor(S::kBorderRouterNotReady));
+    CHECK(std::strcmp(l.thread, "Thread: MyThread") == 0);
+
+    // connected, but the name could not be read
+    DeviceSnapshot s = SnapshotFor(S::kReady);
+    s.wifiName[0]    = '\0';
+    s.threadName[0]  = '\0';
+    l                = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.wifi, "WiFi: Connected") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: --") == 0);
+}
+
+static void LongNamesAreCutToFitTheLine()
+{
+    DeviceSnapshot s = SnapshotFor(S::kReady);
+    // a 32 character SSID: 17 characters are shown, 15 of the name and two dots
+    std::strcpy(s.wifiName, "0123456789abcdefghijklmnopqrstuv");
+    // a 16 character Thread network name: 15 characters are shown, 13 of the name and two dots
+    std::strcpy(s.threadName, "0123456789abcdef");
+    DisplayLines l = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.wifi, "WiFi: 0123456789abcde..") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: 0123456789abc..") == 0);
+    CHECK(static_cast<int>(std::strlen(l.wifi)) == kMaxLineChars);
+    CHECK(static_cast<int>(std::strlen(l.thread)) == kMaxLineChars);
+    // names that fit are not touched, exactly 17 and 15 characters
+    std::strcpy(s.wifiName, "0123456789abcdefg");
+    std::strcpy(s.threadName, "0123456789abcde");
+    l = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.wifi, "WiFi: 0123456789abcdefg") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: 0123456789abcde") == 0);
 }
 
 static int CountBlack(const Canvas & c, int y0, int y1)
@@ -172,16 +251,60 @@ static void EveryStateDrawsInsideTheScreenAndLooksDifferent()
     static Canvas shots[9];
     for (int i = 0; i < 9; ++i)
     {
-        RenderDisplayState(shots[i], all[i], 0, [](int, int) { return false; });
+        DeviceSnapshot snap = SnapshotFor(all[i]);
+        CHECK(ResolveDisplayState(snap) == all[i]);
+        RenderDisplayState(shots[i], all[i], FormatNetworkLines(all[i], snap), 0, [](int, int) { return false; });
         CHECK(CountBlack(shots[i], 0, Canvas::kHeight) > 0);
         for (int j = 0; j < i; ++j)
         {
             CHECK(std::memcmp(shots[i].Data(), shots[j].Data(), Canvas::kBytes) != 0);
         }
+        // title and three lines leave margin above and below
+        CHECK(CountBlack(shots[i], 0, kDisplayMargin) == 0);
+        CHECK(CountBlack(shots[i], Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
     }
-    // three hint lines under a title still leave margin above and below
-    CHECK(CountBlack(shots[8], 0, kDisplayMargin) == 0);
-    CHECK(CountBlack(shots[8], Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
+}
+
+static void NetworkLinesAreLeftAlignedUnderTheTitle()
+{
+    Canvas c;
+    DeviceSnapshot snap = SnapshotFor(S::kReady);
+    RenderDisplayState(c, S::kReady, FormatNetworkLines(S::kReady, snap), 0, [](int, int) { return false; });
+    int height = kTitleFont.height + kTitleGap + 3 * kBodyFont.height + 2 * kLineGap;
+    int top    = (Canvas::kHeight - height) / 2;
+    int lines  = top + kTitleFont.height + kTitleGap;
+    // the leftmost black pixel of each of the three lines is at or right of the margin, and the lines start together
+    int firstX[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        int y0    = lines + i * (kBodyFont.height + kLineGap);
+        firstX[i] = Canvas::kWidth;
+        for (int y = y0; y < y0 + kBodyFont.height; ++y)
+        {
+            for (int x = 0; x < Canvas::kWidth; ++x)
+            {
+                if (c.Get(x, y) && x < firstX[i])
+                {
+                    firstX[i] = x;
+                }
+            }
+        }
+        CHECK(firstX[i] >= kDisplayMargin);
+        CHECK(firstX[i] < kDisplayMargin + kBodyFont.width); // starts in the first character cell
+    }
+    // the title is centred, not at the left margin
+    int titleLeft = Canvas::kWidth;
+    for (int y = top; y < top + kTitleFont.height; ++y)
+    {
+        for (int x = 0; x < Canvas::kWidth; ++x)
+        {
+            if (c.Get(x, y) && x < titleLeft)
+            {
+                titleLeft = x;
+            }
+        }
+    }
+    CHECK(titleLeft > kDisplayMargin + kBodyFont.width);
 }
 
 static void FirstRefreshIsFullThenPartialUntilTenMinutes()
@@ -221,36 +344,37 @@ static void CanvasPixelsAreMsbFirstRowMajor()
 
 static void CharIsDrawnFromTheFont()
 {
-    Canvas c;
-    c.DrawChar(0, 0, 'A', 1);
-    bool any = false;
-    for (int y = 0; y < 8; ++y)
+    for (const Font * font : { &kTitleFont, &kBodyFont })
     {
-        for (int x = 0; x < 8; ++x)
+        Canvas c;
+        c.DrawChar(0, 0, 'A', *font);
+        const uint8_t * g = font->Glyph('A');
+        bool any          = false;
+        for (int y = 0; y < font->height; ++y)
         {
-            bool expected = (font8x8_basic[static_cast<unsigned char>('A')][y] & (1 << x)) != 0;
-            CHECK(c.Get(x, y) == expected);
-            any = any || expected;
+            for (int x = 0; x < font->width; ++x)
+            {
+                bool expected = (g[y * font->BytesPerRow() + x / 8] & (0x80 >> (x % 8))) != 0;
+                CHECK(c.Get(x, y) == expected);
+                any = any || expected;
+            }
         }
+        CHECK(any);
+        // characters outside printable ASCII are drawn as '?'
+        CHECK(font->Glyph('\x01') == font->Glyph('?'));
+        CHECK(font->Glyph(static_cast<char>(0xE4)) == font->Glyph('?'));
+        CHECK(font->Glyph('A') != font->Glyph('B'));
     }
-    CHECK(any);
-    Canvas d;
-    d.DrawChar(0, 0, 'A', 3);
-    CHECK(d.Get(0, 0) == c.Get(0, 0));
-    CHECK(d.Get(3 * 3, 0) == c.Get(3, 0)); // scaled by 3
 }
 
 static void TextFitsAndIsCentred()
 {
-    // "Not ready" is 9 characters: 200 / 72 = scale 2
-    CHECK(Canvas::FitScale("Not ready", 4) == 2);
-    CHECK(Canvas::FitScale("Ready", 4) == 4);
-    CHECK(Canvas::FitScale("Ready", 3) == 3);
-    CHECK(Canvas::FitScale("a-very-long-string-that-never-fits", 4) == 1);
+    CHECK(Canvas::TextWidth("Ready", kTitleFont) == 5 * 16);
+    CHECK(Canvas::TextWidth("Scan with Matter app", kBodyFont) == 20 * 8);
     Canvas c;
-    c.DrawTextCentered(0, "Ready", 4);
+    c.DrawTextCentered(0, "Ready", kTitleFont);
     int left = Canvas::kWidth, right = -1;
-    for (int y = 0; y < 32; ++y)
+    for (int y = 0; y < kTitleFont.height; ++y)
     {
         for (int x = 0; x < Canvas::kWidth; ++x)
         {
@@ -262,14 +386,14 @@ static void TextFitsAndIsCentred()
         }
     }
     CHECK(left >= 0 && right < Canvas::kWidth);
-    CHECK(std::abs(left - (Canvas::kWidth - 1 - right)) <= 4 * 8); // glyph padding only
+    CHECK(std::abs(left - (Canvas::kWidth - 1 - right)) <= kTitleFont.width); // glyph padding only
 }
 
 static void NonPairingStateHasNoQr()
 {
     Canvas c;
     bool called = false;
-    RenderDisplayState(c, S::kReady, 25, [&](int, int) { called = true; return true; });
+    RenderDisplayState(c, S::kReady, DisplayLines(), 25, [&](int, int) { called = true; return true; });
     CHECK(!called);
 }
 
@@ -284,9 +408,9 @@ static void PairingStateDrawsQrBelowTheText()
     CHECK(size >= 21 && size <= 37);
 
     Canvas c;
-    RenderDisplayState(c, S::kPairing, size, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
-    // one 1x hint line sits between the 3x title and the code; the code keeps 5 px modules
-    int top = kDisplayMargin + 8 * 3 + kQrHintGap + 8 + kDisplayMargin;
+    RenderDisplayState(c, S::kPairing, DisplayLines(), size, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
+    // the title and one hint line sit above the code; the code keeps 5 px modules
+    int top = kQrTopMargin + kTitleFont.height + kBodyFont.height;
     int px  = (Canvas::kHeight - top) / (size + 8);
     int x0  = (Canvas::kWidth - size * px) / 2;
     int y0  = top + 4 * px;
@@ -316,7 +440,10 @@ int main()
     CanvasPixelsAreMsbFirstRowMajor();
     CharIsDrawnFromTheFont();
     TextFitsAndIsCentred();
-    EveryHintFitsTheScreen();
+    EveryLineFitsTheScreen();
+    NetworkLinesShowNamesAndStatus();
+    LongNamesAreCutToFitTheLine();
+    NetworkLinesAreLeftAlignedUnderTheTitle();
     EveryStateDrawsInsideTheScreenAndLooksDifferent();
     NonPairingStateHasNoQr();
     PairingStateDrawsQrBelowTheText();

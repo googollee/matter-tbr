@@ -20,8 +20,8 @@
  * @file Canvas.h
  *
  * A 200x200, 1 bit per pixel frame buffer for the e-paper screen: row by row, 8 pixels per byte with the most
- * significant bit first, 1 = black. Text uses the built-in 8x8 ASCII font scaled by an integer factor. No ESP-IDF
- * dependency, unit-tested on the host.
+ * significant bit first, 1 = black. Text uses the built-in ASCII bitmap fonts (FontData.h): a 16x32 bold one for titles
+ * and an 8x16 one for hint lines. No ESP-IDF dependency, unit-tested on the host.
  *
  **/
 
@@ -30,7 +30,32 @@
 #include <cstdint>
 #include <cstring>
 
-#include "font8x8_basic.h"
+#include "FontData.h"
+
+// A fixed-size bitmap font covering ASCII 0x20-0x7E: `height` rows per glyph, ceil(width / 8) bytes per row,
+// most significant bit = leftmost pixel.
+struct Font
+{
+    int width;
+    int height;
+    const uint8_t * glyphs;
+
+    // Anything outside the printable ASCII range is drawn as '?'.
+    const uint8_t * Glyph(char c) const
+    {
+        unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u > 0x7E)
+        {
+            u = '?';
+        }
+        return glyphs + (u - 0x20) * BytesPerRow() * height;
+    }
+
+    int BytesPerRow() const { return (width + 7) / 8; }
+};
+
+constexpr Font kTitleFont{ kTitleWidth, kTitleHeight, kTitleGlyphs };
+constexpr Font kBodyFont{ kBodyWidth, kBodyHeight, kBodyGlyphs };
 
 class Canvas
 {
@@ -76,52 +101,45 @@ public:
         }
     }
 
-    // Draws one ASCII character (anything else becomes '?') with its top-left corner at (x, y).
-    void DrawChar(int x, int y, char c, int scale)
+    // Draws one character with its top-left corner at (x, y).
+    void DrawChar(int x, int y, char c, const Font & font)
     {
-        unsigned char u = static_cast<unsigned char>(c);
-        if (u >= 128)
+        const uint8_t * g = font.Glyph(c);
+        const int bpr     = font.BytesPerRow();
+        for (int row = 0; row < font.height; ++row)
         {
-            u = '?';
-        }
-        for (int row = 0; row < 8; ++row)
-        {
-            for (int col = 0; col < 8; ++col)
+            for (int col = 0; col < font.width; ++col)
             {
-                if (font8x8_basic[u][row] & (1 << col)) // bit 0 is the leftmost pixel
+                if (g[row * bpr + col / 8] & (0x80 >> (col % 8)))
                 {
-                    FillRect(x + col * scale, y + row * scale, scale, scale, true);
+                    Set(x + col, y + row, true);
                 }
             }
         }
     }
 
-    // The largest scale (at most maxScale) at which `text` fits the screen width.
-    static int FitScale(const char * text, int maxScale)
+    static int TextWidth(const char * text, const Font & font) { return static_cast<int>(std::strlen(text)) * font.width; }
+
+    // Draws `text` with its top-left corner at (x, y). Returns the height used.
+    int DrawText(int x, int y, const char * text, const Font & font)
     {
-        int len = static_cast<int>(std::strlen(text));
-        if (len == 0)
+        for (int i = 0; text[i] != '\0'; ++i)
         {
-            return maxScale;
+            DrawChar(x + i * font.width, y, text[i], font);
         }
-        int scale = kWidth / (len * 8);
-        if (scale > maxScale)
-        {
-            scale = maxScale;
-        }
-        return scale < 1 ? 1 : scale;
+        return font.height;
     }
 
     // Draws `text` horizontally centred, top edge at y. Returns the height used.
-    int DrawTextCentered(int y, const char * text, int scale)
+    int DrawTextCentered(int y, const char * text, const Font & font)
     {
         int len = static_cast<int>(std::strlen(text));
-        int x   = (kWidth - len * 8 * scale) / 2;
+        int x   = (kWidth - TextWidth(text, font)) / 2;
         for (int i = 0; i < len; ++i)
         {
-            DrawChar(x + i * 8 * scale, y, text[i], scale);
+            DrawChar(x + i * font.width, y, text[i], font);
         }
-        return 8 * scale;
+        return font.height;
     }
 
     // Draws a QR code of `size` modules (isBlack(x, y) tells each module), each module `px` pixels, with the

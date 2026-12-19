@@ -16,5 +16,6 @@ sdkconfig.old
 /config/device.local.yaml
 
 # 其他
+.cache/
 .DS_Store
 __pycache__/

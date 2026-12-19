@@ -29,50 +29,39 @@
 #include "Canvas.h"
 #include "DisplayState.h"
 
-constexpr int kDisplayMargin  = 8;
-constexpr int kHintScale      = 2;
-constexpr int kHintGap        = 8; // between hint lines, and between the title and the first hint line
-constexpr int kQrHintGap      = 4; // between the title and the one-line hint above the QR code
+constexpr int kDisplayMargin = 8;
+constexpr int kQrTopMargin   = 4;  // above the title when a QR code is shown, to leave room for the code
+constexpr int kTitleGap      = 16; // between the title and the Wi-Fi line
+constexpr int kLineGap       = 8;  // between the three left-aligned lines
 
 // `qrSize` is the number of modules per side (0 = no QR code available); `isBlack(x, y)` tells each module.
-// With a QR code: title (scale up to 3) and one hint line at scale 1 on top, the code under them at the largest
-// integer module size that still leaves a quiet zone of 4 modules around it. Without: the title and the hint
-// lines (scale 2) as one block, centred vertically.
+// Pairing (QR code): the title and one hint line on top, centred, the code under them at the largest integer module
+// size that still leaves a quiet zone of 4 modules around it (the quiet zone is also the gap to the hint line).
+// Every other state: the centred title and three left-aligned lines (Wi-Fi, Thread, description), as one block
+// centred vertically.
 template <typename IsBlack>
-void RenderDisplayState(Canvas & canvas, DisplayState state, int qrSize, IsBlack isBlack)
+void RenderDisplayState(Canvas & canvas, DisplayState state, const DisplayLines & lines, int qrSize, IsBlack isBlack)
 {
     canvas.Clear();
     const DisplayContent content = DisplayStateContent(state);
     if (DisplayStateShowsQr(state) && qrSize > 0)
     {
-        int scale = Canvas::FitScale(content.title, 3);
-        int y     = kDisplayMargin;
-        y += canvas.DrawTextCentered(y, content.title, scale) + kQrHintGap;
-        if (content.hintCount > 0)
-        {
-            y += canvas.DrawTextCentered(y, content.hint[0], 1);
-        }
-        int top = y + kDisplayMargin;
-        int px  = (Canvas::kHeight - top) / (qrSize + 8);
+        int y = kQrTopMargin;
+        y += canvas.DrawTextCentered(y, content.title, kTitleFont);
+        y += canvas.DrawTextCentered(y, content.hint, kBodyFont);
+        int px = (Canvas::kHeight - y) / (qrSize + 8);
         if (px < 1)
         {
             px = 1;
         }
         int x = (Canvas::kWidth - qrSize * px) / 2;
-        canvas.DrawModules(x, top + 4 * px, qrSize, px, isBlack);
+        canvas.DrawModules(x, y + 4 * px, qrSize, px, isBlack);
         return;
     }
-    int titleScale = Canvas::FitScale(content.title, 4);
-    int height     = 8 * titleScale;
-    if (content.hintCount > 0)
-    {
-        height += kHintGap + content.hintCount * 8 * kHintScale + (content.hintCount - 1) * kHintGap;
-    }
-    int y = (Canvas::kHeight - height) / 2;
-    y += canvas.DrawTextCentered(y, content.title, titleScale);
-    for (int i = 0; i < content.hintCount; ++i)
-    {
-        y += kHintGap;
-        y += canvas.DrawTextCentered(y, content.hint[i], kHintScale);
-    }
+    int height = kTitleFont.height + kTitleGap + 3 * kBodyFont.height + 2 * kLineGap;
+    int y      = (Canvas::kHeight - height) / 2;
+    y += canvas.DrawTextCentered(y, content.title, kTitleFont) + kTitleGap;
+    y += canvas.DrawText(kDisplayMargin, y, lines.wifi, kBodyFont) + kLineGap;
+    y += canvas.DrawText(kDisplayMargin, y, lines.thread, kBodyFont) + kLineGap;
+    canvas.DrawText(kDisplayMargin, y, content.hint, kBodyFont);
 }
