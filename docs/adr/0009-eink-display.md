@@ -1,6 +1,6 @@
 ---
 type: adr
-status: 提议
+status: 生效
 review: ../review.md#adr
 ---
 
@@ -10,20 +10,20 @@ review: ../review.md#adr
 
 用一块插在开发板 J4 扩展排针上的墨水屏插板显示设备状态：
 
-- 屏幕选 Waveshare 1.54 英寸 200×200 墨水屏 V2（SPI 接口，SSD1681 控制器）裸屏，自行采购，规格见[Waveshare 规格书](../reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)。
+- 屏幕选 Waveshare 1.54 英寸 200×200 墨水屏 V2（SPI 接口，SSD1681 控制器）裸屏，规格见[Waveshare 规格书](../reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)。
 - 插板是自制 PCB，由嘉立创打样并贴片；屏幕由人工粘贴在板子上。
 - 插板只通过 J4 取电和通信，不改动开发板；板子带固定孔，供外壳固定。
 - 固件用 Espressif 官方的 `esp_lcd_ssd1681` 组件驱动屏幕，不自己编写控制器驱动；屏幕上显示的内容由固件自己渲染。
+- 配对二维码用 [`qrcodegen`](https://github.com/nayuki/QR-Code-generator) 的 C 库生成。
 
 ## 依据
 
-- 满足 [F-012](../prd.md#f-012) 需要让用户直接读懂状态：屏幕能显示文字，比只靠颜色和闪烁的状态灯更容易读懂，配对阶段还能显示二维码。
+- [F-012](../prd.md#f-012)：屏幕能显示文字，比只靠颜色和闪烁的状态灯更容易读懂，配对阶段还能显示二维码。
 - 开发板没有板载显示屏，外接只能通过扩展排针，插板不需要改动开发板。
 - 墨水屏断电后保留最后显示的内容，状态不变时不需要持续刷新。
-- 检索嘉立创元件库（2026-12）没有找到可直接贴片的墨水屏整件，屏幕只能作为裸屏自购；板子上的其余元件可以由嘉立创一次完成。
-- 能确认采购渠道的是 Waveshare 的 1.54 英寸裸屏，选用它。SSD1681 这一控制器型号来自 Espressif 的示例，见[参考资料](../reference/README.md)。
+- 检索嘉立创元件库（2026-12）没有找到可直接贴片的墨水屏整件，屏幕只能用裸屏；板子上的其余元件可以由嘉立创一次完成。
 - Espressif 的 [`esp_lcd_ssd1681`](https://components.espressif.com/components/espressif/esp_lcd_ssd1681) 实现了 `esp_lcd` 面板接口，覆盖初始化、刷新和休眠；它的 [LVGL 示例](https://components.espressif.com/components/espressif/esp_lcd_ssd1681/examples/epaper_lvgl_demo)使用 Waveshare 1.54 英寸 V2 屏，自己编写同样的驱动没有额外收益。
-- 配对二维码用 [`qrcodegen`](https://github.com/nayuki/QR-Code-generator) 的 C 库生成：它是单文件、无依赖的小型库，Matter 配对字符串只需版本 1–5，体积和内存开销可以忽略。
+- `qrcodegen` 是单文件、无依赖的小型库，Matter 配对字符串只需版本 1–5，体积和内存开销可以忽略。
 
 ## 备选方案
 
@@ -46,7 +46,6 @@ review: ../review.md#adr
 ## 影响
 
 - 插板占用 J4 上的一组 GPIO，与同样占用这些引脚的其他扩展板不能同时使用。
-- 屏幕需要自行采购并粘贴，装配不是一次由嘉立创完成。
+- 屏幕需要人工粘贴，装配不是一次由嘉立创完成。
 - 插板只靠排母和固定孔固定，外壳要负责托住它。
-- 固件增加对 `esp_lcd_ssd1681` 的依赖和屏幕渲染代码；示例使用的是 V2 屏，所购屏幕是否兼容、局部刷新是否可用、需要哪套波形，要在实物上验证。
-- 板上屏幕的 FPC 长度、贴片件方向等要在板子到手后验证；验证前不能确认这块板子能用。
+- 固件增加对 `esp_lcd_ssd1681` 的依赖和屏幕渲染代码。
