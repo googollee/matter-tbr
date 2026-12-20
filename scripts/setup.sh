@@ -9,7 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPS="$ROOT/.deps"
 
-IDF_VERSION="v5.5.5"
+IDF_VERSION="v5.5.7"
 MATTER_COMMIT="v1.7-te2"   # connectedhomeip,已验证可编译的版本(tag)
 
 mkdir -p "$DEPS"

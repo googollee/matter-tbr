@@ -31,12 +31,12 @@
 
 | 项 | 数值 |
 | --- | --- |
-| 内部 RAM 静态占用 | 约 164 KB（D/IRAM） |
-| 内部 RAM 空闲，未配对（BLE 在广播） | 启动后 45 秒内最低约 55 KB |
-| 内部 RAM 空闲，已配对且 Thread 为 Leader | 启动后 55 秒内最低约 77 KB |
+| 内部 RAM 静态占用 | 约 142 KB（D/IRAM） |
+| 内部 RAM 空闲，未配对（BLE 在广播） | 启动后 45 秒内最低约 55 KB（ESP-IDF v5.5.5 上测得，升级后未重测） |
+| 内部 RAM 空闲，已配对且 Thread 为 Leader | 启动后 55 秒内最低约 103 KB |
 | PSRAM | 总计约 2.08 MB；空闲约 1.84~1.87 MB |
-| Flash | 8 MB；`ota_0` / `ota_1` 各 2500 KB（当前 app 镜像约 1.89 MB）、`fctry` 24 KB（偏移 0x511000）、`rcp_fw` 640 KB（H2 的 RCP 镜像）、`web_storage` 200 KB（REST 服务的网页文件）、`nvs` 48 KB |
+| Flash | 8 MB；`ota_0` / `ota_1` 各 2500 KB（当前 app 镜像约 1.92 MB）、`fctry` 24 KB（偏移 0x511000）、`rcp_fw` 640 KB（H2 的 RCP 镜像）、`web_storage` 200 KB（REST 服务的网页文件）、`nvs` 48 KB |
 
 内部 RAM 数字取自开机日志的 `Current free heap`,没有覆盖 HA 长时间访问、有 Thread 子设备入网和 OTA。
 
-**移到 flash 的代码。** 加入 REST 服务后,未配对时开机空闲内部 RAM 只剩约 14 KB。`sdkconfig.defaults` 把 Wi-Fi、FreeRTOS、heap、ringbuf 的代码改放 flash,静态占用从约 205 KB 降到约 164 KB。对 Wi-Fi 吞吐量的影响没有测过。
+**移到 flash 的代码。** 加入 REST 服务后,未配对时开机空闲内部 RAM 只剩约 14 KB。`sdkconfig.defaults` 把 Wi-Fi、FreeRTOS、heap、ringbuf 的代码改放 flash,静态占用从约 205 KB 降到约 164 KB（ESP-IDF v5.5.5 上的数字；升到 v5.5.7 后进一步降到上表的值，原因没有分析）。对 Wi-Fi 吞吐量的影响没有测过。

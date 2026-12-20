@@ -79,7 +79,7 @@ dependencies:
       type: service
     version: 0.1.0~1
   espressif/esp_rcp_update:
-    component_hash: b71f8ea677b64c3be296b2bfc5f8e480f66ad3f290249c3da56886738b97d6f1
+    component_hash: 3d7909fa339ae9de898ae193945a5766ccb7c493f4f949eb2a7508995d76be7a
     dependencies:
     - name: espressif/esp-serial-flasher
       registry_url: https://components.espressif.com
@@ -91,7 +91,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.6.2
+    version: 1.7.0
   espressif/esp_secure_cert_mgr:
     component_hash: fbd4c1b2bd6e6ad0aff2c098912c1939659cc0602cb580cdf250da9171ddb6d5
     dependencies:
@@ -103,7 +103,7 @@ dependencies:
       type: service
     version: 2.9.4
   espressif/mdns:
-    component_hash: b679eafd0acae2066e2645bd91d073e33ca5be515e2545cd3c4e55a3e3bce3cb
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
     dependencies:
     - name: idf
       require: private
@@ -111,7 +111,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.13.1
+    version: 1.16.1
   espressif/usb_host_cdc_acm:
     component_hash: adb13068187e723df8dbc2e42fcb15a765d4599a401e2e0385eff361d3fc5239
     dependencies:
@@ -164,7 +164,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 5.5.5
+    version: 5.5.7
 direct_dependencies:
 - esp_ot_br_server
 - espressif/esp_delta_ota
@@ -173,6 +173,6 @@ direct_dependencies:
 - espressif/esp_rcp_update
 - espressif/esp_secure_cert_mgr
 - espressif/mdns
-manifest_hash: 2e71a5e34744e9e6c08c90a5c39cd4dd57e6e2b1944608d0444e46c78bb883bb
+manifest_hash: a41abe59c77d71eee96bf36015213e20cc59523d18a9b0b135e60a1ee2984d35
 target: esp32s3
 version: 2.0.0
