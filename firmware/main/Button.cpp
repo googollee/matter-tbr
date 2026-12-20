@@ -19,12 +19,16 @@
 #include "Button.h"
 #include "ButtonLogic.h"
 
+#include <atomic>
+
 #include <driver/gpio.h>
 #include <esp_log.h>
+#include <esp_system.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <nvs_flash.h>
 
 #include <app/server/Server.h>
 #include <platform/CHIPDeviceLayer.h>
@@ -52,6 +56,7 @@ enum class ButtonEvent : uint8_t
     kLongPressExpired, // the long-press timer ran out
 };
 
+std::atomic<bool> sMatterReady{ false };
 QueueHandle_t sButtonEventQueue;
 esp_timer_handle_t sLongPressTimer;
 
@@ -117,10 +122,27 @@ void PerformAction(ButtonAction action)
     case ButtonAction::kShortPress:
         ESP_LOGI(TAG, "Button released");
         esp_timer_stop(sLongPressTimer); // no-op if it already fired (long press already handled)
-        LogIfScheduleFailed("commissioning window re-open", PlatformMgr().ScheduleWork(HandleOpenCommissioningWindow, 0));
+        if (sMatterReady.load())
+        {
+            LogIfScheduleFailed("commissioning window re-open", PlatformMgr().ScheduleWork(HandleOpenCommissioningWindow, 0));
+        }
         break;
     case ButtonAction::kFactoryReset:
-        LogIfScheduleFailed("factory reset", PlatformMgr().ScheduleWork(HandleFactoryReset, 0));
+        if (sMatterReady.load())
+        {
+            LogIfScheduleFailed("factory reset", PlatformMgr().ScheduleWork(HandleFactoryReset, 0));
+        }
+        else
+        {
+            // No Matter server to do the reset. Wi-Fi, Thread and pairing data all live in `nvs`; `fctry` is kept.
+            ESP_LOGW(TAG, "Button long press before the Matter server is up: erasing nvs");
+            esp_err_t err = nvs_flash_erase();
+            if (err != ESP_OK)
+            {
+                ESP_LOGE(TAG, "nvs_flash_erase() failed: %s", esp_err_to_name(err));
+            }
+            esp_restart();
+        }
         break;
     }
 }
@@ -167,6 +189,11 @@ void ButtonTask(void * /* param */)
 }
 
 } // namespace
+
+void ButtonSetMatterReady()
+{
+    sMatterReady = true;
+}
 
 void InitButton()
 {

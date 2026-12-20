@@ -8,7 +8,7 @@ review: ../review.md#adr
 
 ## 决策
 
-Thread 网络由 HA 自带的 OpenThread Border Router 集成和 Thread 面板管理，项目不再提供 HA 自定义集成，也不再提供直连 matter-server 的命令行工具。
+Thread 网络由 HA 自带的 OpenThread Border Router 集成和 Thread 面板管理，项目不提供 HA 侧的代码和工具。
 
 固件提供与 `ot-br-posix` 兼容的 REST API，实现用 Espressif [`esp-thread-br`](https://github.com/espressif/esp-thread-br) 中的 `esp_ot_br_server` 组件。组件按固定版本从上游引用，不复制进本仓库，不在本地修改。
 
@@ -23,7 +23,7 @@ Thread 网络由 HA 自带的 OpenThread Border Router 集成和 Thread 面板�
 
 ## 备选方案
 
-### 继续用自定义集成经 Matter 管理（未采纳）
+### 用自定义集成经 Matter 管理（未采纳）
 
 网络管理走加密且需授权的 Matter 通道，功能也更多，但集成的维护成本由本项目承担。
 
@@ -45,9 +45,9 @@ HA 的集成只接受一个 URL，无法携带认证信息。
 
 ## 影响
 
-- REST API 没有认证：局域网内能访问设备的任何人都能读出 Thread 网络密钥，修改或清除网络。上游组件附带的网页界面同样对局域网开放。
+- REST API 没有认证：局域网内能访问设备的任何人都能读出 Thread 网络密钥，修改或清除网络。上游组件附带的网页界面同样对局域网开放。组件还允许任意来源的跨域请求，能访问设备的浏览器打开任意网页时，网页脚本也可能做到这些。
 - 只能做 HA 自带界面提供的操作：建网时不能指定网络名、信道和密码短语，不能自动选信道，没有设备状态实体，整个旧网络不能迁到另一个网络。
-- HA 凭证库只在集成加载等时机读取设备上的凭证，其他工具改动网络后不会立即同步，凭证也不再由本项目推送给 matter-server。
+- HA 凭证库只在集成加载等时机读取设备上的凭证，其他工具改动网络后不会立即同步，本项目不把凭证推送给 matter-server。
 - 用户要手动填写设备地址，需要让设备的 IP 保持不变。
 - Matter 管理端点和 REST API 都能修改网络。
 - 上游组件处理清除节点请求后会重启设备，HA 的重置边界路由器操作会清除网络并报错；本项目不修改组件，这个问题要等上游解决。

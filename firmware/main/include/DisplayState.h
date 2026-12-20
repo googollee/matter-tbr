@@ -35,10 +35,10 @@ enum class DisplayState
 {
     kStarting,      // "Starting": firmware initialising
     kPairing,       // "Pairing": commissioning window open, shows the pairing QR code
-    kPairingWindowClosed, // "Press BOOT": not commissioned and the window timed out, a short press re-opens it
-    kWifiConnecting, // "Wi-Fi...": commissioned, Wi-Fi not connected yet
-    kNoNetwork,     // "Setting": no Thread network yet, the user has to create or adopt one
-    kThreadAttaching, // "Thread...": Thread network exists, not attached yet
+    kPairingWindowClosed, // "Not paired": not commissioned and the window timed out, a short press re-opens it
+    kWifiConnecting, // "Wi-Fi": commissioned, Wi-Fi not connected yet
+    kNoNetwork,     // "No Thread": no Thread network yet, the user has to add the border router in HA
+    kThreadAttaching, // "Thread": Thread network exists, not attached yet
     kBorderRouterNotReady, // "Not ready": attached, border router not up yet
     kReady,         // "Ready": everything works
     kFault,         // "FAULT": unrecoverable error

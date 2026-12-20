@@ -122,12 +122,23 @@ static void InitServer(intptr_t context)
         kThreadBRMgmtEndpoint, sThreadBRDelegate, chip::Server::GetInstance().GetFailSafeContext());
     char borderRouterName[] = "Espressif-ThreadBR";
     sThreadBRDelegate->SetThreadBorderRouterName(CharSpan(borderRouterName));
-    sThreadBRMgmtInstance->Init();
+    CHIP_ERROR err = sThreadBRMgmtInstance->Init();
+    if (err != CHIP_NO_ERROR)
+    {
+        // go on: the rest of Matter and the REST API do not depend on this cluster
+        ESP_LOGE(TAG, "Failed to initialize the Thread BR management cluster: %" CHIP_ERROR_FORMAT, err.Format());
+        DisplaySetFault();
+    }
+    ButtonSetMatterReady();
     DisplaySetServerReady();
 }
 
 extern "C" void app_main()
 {
+    // The button and the screen go first, so that a failure below can be seen and reset.
+    InitButton();
+    InitDisplay();
+
     // Initialize the ESP NVS layer.
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK)
@@ -143,8 +154,6 @@ extern "C" void app_main()
         DisplaySetFault();
         return;
     }
-
-    InitDisplay();
 
     ESP_LOGI(TAG, "==================================================");
     ESP_LOGI(TAG, "chip-esp32-thread-br-example starting");
@@ -163,8 +172,8 @@ extern "C" void app_main()
     if (err != ESP_OK)
     {
         ESP_LOGE(TAG, "Failed to start the border router web server: %s", esp_err_to_name(err));
+        // only HA's way in is lost: go on, so that Matter still works
         DisplaySetFault();
-        return;
     }
 
 #if CONFIG_ENABLE_CHIP_SHELL
@@ -198,9 +207,12 @@ extern "C" void app_main()
 #endif // CONFIG_ENABLE_ESP32_FACTORY_DATA_PROVIDER
     esp_openthread_set_backbone_netif(esp_netif_get_handle_from_ifkey("WIFI_STA_DEF"));
 
-    chip::DeviceLayer::PlatformMgr().ScheduleWork(InitServer, reinterpret_cast<intptr_t>(nullptr));
-
-    InitButton();
+    error = chip::DeviceLayer::PlatformMgr().ScheduleWork(InitServer, reinterpret_cast<intptr_t>(nullptr));
+    if (error != CHIP_NO_ERROR)
+    {
+        ESP_LOGE(TAG, "Failed to schedule the server start-up: %" CHIP_ERROR_FORMAT, error.Format());
+        DisplaySetFault();
+    }
 }
 
 extern "C" void otSysProcessDrivers(otInstance * aInstance)

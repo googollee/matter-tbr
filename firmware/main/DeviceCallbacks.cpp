@@ -57,9 +57,15 @@ void AppDeviceCallbacksDelegate::OnIPv6ConnectivityEstablished(void)
     if (!sThreadBRInitialized)
     {
         esp_openthread_lock_acquire(portMAX_DELAY);
-        esp_openthread_border_router_init();
+        esp_err_t err = esp_openthread_border_router_init();
         esp_openthread_lock_release();
         sThreadBRInitialized = true;
+        if (err != ESP_OK)
+        {
+            ESP_LOGE(TAG, "Failed to initialize the border router: %s", esp_err_to_name(err));
+            DisplaySetFault();
+            return;
+        }
         DisplaySetBorderRouterReady();
     }
 }

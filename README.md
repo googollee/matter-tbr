@@ -30,6 +30,8 @@ Thread 网络经固件提供的 REST API 管理，不需要安装自定义集成
 
 ### 1. 编译
 
+需要 Python 3.14.2 或更高版本（macOS：`brew install python@3.14`）。
+
 ```bash
 make build
 ```
@@ -43,12 +45,14 @@ make build
 | `make help` | 列出所有命令 |
 | `make build`（同 `make firmware`） | 编译完整固件 |
 | `make deps` | 只准备依赖，不编译 |
+| `make venv` | 只准备项目脚本用的 `.venv/` |
 | `make config` | 只根据 `config/` 生成 `out/` 和 `firmware/sdkconfig.device` |
 | `make rcp` | 只编译 RCP |
 | `make flash PORT=...` | 烧录主固件和 factory 分区 |
 | `make flash-factory PORT=...` | 只烧录 factory 分区 |
 | `make enclosure` | 用 `config/`（含 `device.local.yaml`）的配对码渲染外壳，生成 `out/enclosure/base.stl` 和 `lid.stl`，见 [enclosure/README.md](enclosure/README.md)；需要 OpenSCAD（`OPENSCAD=路径` 可指定），不需要 SDK |
 | `make board` | 生成墨水屏插板的 KiCad 工程和嘉立创下单文件（Gerber、BOM、CPL）到 `out/board/`，见 [board/README.md](board/README.md)；需要 `kicad-cli`（KiCad 9 以上），不需要 SDK，第一次自动布线要 1–10 分钟 |
+| `make board-sim` | 重新生成插板并仿真升压电路，按判据检查；在 `make board` 的要求之外还需要 `ngspice` |
 | `make fw-test` | 固件逻辑（按键、状态显示）的主机端单元测试，不需要 ESP-IDF |
 | `make clean` | 删除 `firmware/` 和 RCP 目录下的 `build/`、`managed_components/`、`sdkconfig`、`sdkconfig.old`，以及 `firmware/sdkconfig.device`、`out/`；不动 `.deps/` 和 `.venv/` |
 
@@ -218,7 +222,7 @@ debug_shell: true
 
 ## 使用须知
 
-- **REST API 和网页界面没有认证**：局域网内能访问设备 80 端口的任何人都能读出 Thread 网络密钥，修改或清除网络。只在可信网络里使用。
+- **REST API 和网页界面没有认证**：局域网内能访问设备 80 端口的任何人都能读出 Thread 网络密钥，修改或清除网络。接口还允许任意来源的跨域请求（`Access-Control-Allow-Origin: *`），所以在能访问设备的电脑或手机上打开的任意网页，也可能读出密钥或清除网络；有些浏览器会拦截这类访问，但不能依赖。只在可信网络里使用，最好把设备放在单独的网段。
 - **固件开着 `TestEventTrigger`，用 SDK 的公开默认 enable key**（`00112233445566778899aabbccddeeff`）。固件没有注册自己的触发器，影响有限；**发布前应关掉或换 key**。
 
 ## 硬件

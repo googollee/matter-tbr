@@ -27,4 +27,9 @@
 
 #pragma once
 
+// Needs nothing else to be initialised, so app_main calls it first: the factory reset must also work when start-up fails.
 void InitButton();
+
+// Call once the Matter server is up. Until then a long press erases the `nvs` partition and restarts, and a short
+// press is ignored.
+void ButtonSetMatterReady();

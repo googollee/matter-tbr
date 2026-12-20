@@ -161,7 +161,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 ### 按键
 
-BOOT 键接 GPIO0。短按重开配对窗口；持续按住 5 秒以上触发出厂复位。
+BOOT 键接 GPIO0。短按重开配对窗口；持续按住 5 秒以上触发出厂复位。Matter 服务初始化完成之前（包括启动中途失败），长按直接擦除 `nvs` 分区并重启，短按无效。
 
 ## 数据
 
