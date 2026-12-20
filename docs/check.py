@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
@@ -57,6 +58,12 @@ TEMPLATES = {
     "adr/0000-template.md": Kind.ADR,
 }
 RULE_FILES = {"README.md", "review.md"}
+README_TEMPLATE = "readme.template.md"  # 项目根目录 README.md 的模板
+
+# README.md「文档位置」：docs/ 之外的文档及例外
+DOC_SUFFIXES = {".md", ".markdown", ".rst", ".adoc", ".org"}
+TOP_LEVEL_DOCS = {"README.md", "LICENSE.md", "AGENTS.md", "CLAUDE.md"}
+UPSTREAM_DIRS = {"third_party", "vendor"}
 
 FRONTMATTER_KEYS = {
     Kind.PRD: {"type", "review"},
@@ -329,6 +336,8 @@ def build_index(root: Path) -> Index:
             path = (Path(dirpath) / name).resolve()
             rel = path.relative_to(root).as_posix()
             kind, template = classify(rel)
+            if rel == README_TEMPLATE:
+                continue
             if kind == Kind.OTHER:
                 others.append(path)
             else:
@@ -558,11 +567,11 @@ def check_adr_numbers(idx: Index) -> Iterable[Diag]:
             yield doc.error(1, "编号 0000 保留给模板")
         h1 = next((h for h in doc.headings if h.level == 1), None)
         if h1 is None:
-            yield doc.error(1, "缺少一级标题「NNNN 决策标题」")
+            yield doc.error(1, "缺少一级标题「NNNN 主题」")
         else:
             tm = ADR_TITLE_RE.match(h1.text)
             if not tm or tm.group(1) != num:
-                yield doc.error(h1.line, f"一级标题应以编号 {num} 开头，后接决策标题")
+                yield doc.error(h1.line, f"一级标题应以编号 {num} 开头，后接主题")
     for num, docs in sorted(idx.adr_numbers.items()):
         if len(docs) > 1:
             names = "、".join(d.rel for d in docs)
@@ -579,13 +588,80 @@ def check_orphans(idx: Index) -> Iterable[Diag]:
             if link.path and not SCHEME_RE.match(link.raw):
                 referenced.add((doc.path.parent / unquote(link.path)).resolve())
     self_path = Path(__file__).resolve()
+    tools = {self_path, self_path.with_name("test_check.py")}
     for path in idx.others:
-        if path not in referenced and path != self_path:
+        if path not in referenced and path not in tools:
             yield Diag(path, 1, "warning", "其他文档未被设计或 ADR 引用；没有其他用途时应删除")
 
 
+def git_files(root: Path) -> tuple[Optional[Path], list[str]]:
+    """返回 (仓库根目录, 已跟踪和未忽略的文件)；不在 git 仓库中时返回 (None, [])。
+
+    git submodule 的内容不会列出，因此自动视为例外。
+    """
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), *args], capture_output=True, text=True, check=True
+        ).stdout
+
+    try:
+        top = Path(git("rev-parse", "--show-toplevel").strip()).resolve()
+        out = git("-C", str(top), "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    except (OSError, subprocess.CalledProcessError):
+        return None, []
+    return top, sorted({f for f in out.split("\0") if f})
+
+
+def check_docs_location(idx: Index) -> Iterable[Diag]:
+    top, files = git_files(idx.root)
+    if top is None:
+        return
+    for rel in files:
+        path = (top / rel).resolve()
+        if path.suffix.lower() not in DOC_SUFFIXES or not path.is_file():
+            continue
+        try:
+            path.relative_to(idx.root)
+            continue  # docs/ 内
+        except ValueError:
+            pass
+        parts = rel.split("/")
+        if len(parts) == 1 and parts[0] in TOP_LEVEL_DOCS:
+            continue
+        if len(parts) > 1 and parts[0].startswith("."):
+            continue  # 工具配置目录
+        if any(p in UPSTREAM_DIRS for p in parts[:-1]):
+            continue  # 上游 repo
+        yield Diag(path, 1, "warning", "docs/ 之外原则上不放文档（例外见 README「文档位置」）；移入 docs/ 或删除")
+
+
+def check_readme(idx: Index) -> Iterable[Diag]:
+    """检查项目根目录的 README.md（docs/ 的上一级）。"""
+    project = idx.root.parent
+    path = project / "README.md"
+    if not path.is_file():
+        # 有 PRD 说明模板已用于实际项目；模板本身不要求 README
+        if (idx.root / "prd.md").is_file():
+            yield Diag(path, 1, "warning", "缺少 README.md，可复制 docs/readme.template.md")
+        return
+    doc = parse(path, "README.md", Kind.OTHER, False)
+    for i, line in enumerate(doc.lines):
+        if PLACEHOLDER_RE.search(line):
+            yield doc.error(i + 1, "残留模板占位内容")
+    for n in doc.comment_lines:
+        yield Diag(path, n, "warning", "HTML 注释；如果是模板说明，应删除")
+    for link in doc.links:
+        if not link.path or SCHEME_RE.match(link.raw):
+            continue
+        target = (project / unquote(link.path)).resolve()
+        if not target.is_relative_to(project):
+            yield doc.error(link.line, f"链接指向仓库之外：{link.raw}")
+        elif not target.exists():
+            yield doc.error(link.line, f"链接目标不存在：{link.raw}")
+
+
 DOC_CHECKS = [check_frontmatter, check_adr_status, check_structure, check_link_syntax, check_links]
-GLOBAL_CHECKS = [check_adr_numbers, check_orphans]
+GLOBAL_CHECKS = [check_adr_numbers, check_orphans, check_docs_location, check_readme]
 
 
 def run_checks(idx: Index) -> list[Diag]:
@@ -617,8 +693,9 @@ def check_root(root: Path) -> tuple[list[str], int]:
 def hook_main(root: Path) -> int:
     """Claude Code PostToolUse hook：stdin 为 hook 的 JSON 输入。
 
-    只在被编辑的文件位于 root 下时检查。有 error 时把结果写到 stderr 并返回 2，
-    Claude Code 会把 stderr 反馈给 agent；其他情况静默返回 0，不打断工作。
+    只在被编辑的文件位于 root 下，或是仓库中的文档时检查。有 error 时把结果写到 stderr
+    并返回 2，Claude Code 会把 stderr 反馈给 agent；只有 warning 时返回 0，通过
+    additionalContext 反馈，不打断工作；没有问题时静默返回 0。
     """
     try:
         data = json.load(sys.stdin)
@@ -627,15 +704,21 @@ def hook_main(root: Path) -> int:
         return 0
     if not file_path.is_absolute():
         file_path = Path(data.get("cwd") or ".") / file_path
-    try:
-        file_path.resolve().relative_to(root)
-    except ValueError:
-        return 0
+    file_path = file_path.resolve()
+    if not file_path.is_relative_to(root):
+        if file_path.suffix.lower() not in DOC_SUFFIXES:
+            return 0
+        top, _ = git_files(root)
+        if top is None or not file_path.is_relative_to(top):
+            return 0
     out, errors = check_root(root)
-    if not errors:
-        return 0
-    print("\n".join(out), file=sys.stderr)
-    return 2
+    if errors:
+        print("\n".join(out), file=sys.stderr)
+        return 2
+    if out:
+        output = {"hookEventName": "PostToolUse", "additionalContext": "\n".join(out)}
+        print(json.dumps({"hookSpecificOutput": output}, ensure_ascii=False))
+    return 0
 
 
 def main(argv: list[str]) -> int:

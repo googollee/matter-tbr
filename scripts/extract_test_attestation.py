@@ -8,13 +8,12 @@ SDK 的 GetExampleDACProvider() 把 DAC / PAI / CD 编译成字节数组,而不�
 这样设备的证书链不变,已有的配对不受影响。
 
 提取后做离线校验:DAC 私钥与公钥匹配、DAC 由该 PAI 签发、CD 含 VID/PID。
-同一个 SDK 版本重复运行,输出逐字节相同(README 里不写时间戳)。
+同一个 SDK 版本重复运行,输出逐字节相同。
 
 用法: .venv/bin/python scripts/extract_test_attestation.py [--sdk DIR] [--out DIR]
 """
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -89,32 +88,6 @@ def main():
     (args.out / "cd.der").write_bytes(cd)
     (args.out / "dac_key.der").write_bytes(
         key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-    )
-
-    commit = subprocess.run(["git", "-C", str(args.sdk), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    (args.out / "README.md").write_text(
-        f"""# 测试证书(Matter Dev 链)
-
-由 `scripts/extract_test_attestation.py` 生成,请勿手改。
-
-这是 Matter SDK 示例固件(`GetExampleDACProvider()`)内置的测试证书,
-VID `0x{VID:04X}` / PID `0x{PID:04X}`。这些材料在 SDK 中是公开的,**仅限开发测试**,
-所有使用它的设备证书都相同,不能用于量产或对外分发。
-
-| 文件 | 内容 | 来源(SDK `src/credentials/examples/`) |
-| --- | --- | --- |
-| `dac_cert.der` | DAC 证书 | `ExampleDACs.cpp` `kDevelopmentDAC_Cert_FFF1_{PID:04X}` |
-| `dac_key.der` | DAC 私钥(PKCS#8 DER,由裸 32 字节私钥包装) | `ExampleDACs.cpp` `kDevelopmentDAC_PrivateKey_FFF1_{PID:04X}` |
-| `pai_cert.der` | PAI 证书 | `ExamplePAI.cpp` `kDevelopmentPAI_Cert_FFF1` |
-| `cd.der` | Certification Declaration | `DeviceAttestationCredsExample.cpp` `kCdForAllExamples`(VID=0xFFF1 回退分支) |
-
-- SDK 提交:`{commit}`
-- DAC subject:`{dac.subject.rfc4514_string()}`
-- PAI subject:`{pai.subject.rfc4514_string()}`
-
-提取时已离线校验:DAC 私钥与公钥匹配、DAC 由该 PAI 签发、CD 含 VID/PID。
-这条链与 SDK `credentials/test/attestation/` 目录里的 "Matter Test" 链**不是同一套**。
-"""
     )
 
     print(f"已写入 {args.out}")

@@ -3,7 +3,7 @@
 # Copyright 2026 Googol Lee
 #
 # 创建/更新项目的 .venv(已满足时直接跳过)。由 setup.sh 调用,也可单独运行
-# (make venv、make enclosure 只需要它,不必下载 ESP-IDF 和 Matter SDK)。
+# (make venv、make board 只需要它,不必下载 ESP-IDF 和 Matter SDK)。
 #
 # 用法:setup_venv.sh
 set -euo pipefail

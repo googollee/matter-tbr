@@ -7,11 +7,13 @@ docs/
 ├── README.md                   # 本文件
 ├── review.md                   # 各类文档的目标、范围、越界示例
 ├── check.py                    # 文档校验脚本
+├── test_check.py               # 校验脚本的测试
 ├── prd.template.md             # PRD 模板
 ├── design.template.md          # 设计模板
+├── readme.template.md          # 项目 README 模板
 ├── prd.md                      # PRD
 ├── design.md                   # 设计
-├── design-<模块>.md            # 模块设计（可选）
+├── design-<模块>.md            # 模块设计（可选，一份对应一个模块）
 └── adr/                        # 提议和生效的 ADR
     ├── 0000-template.md        # ADR 模板
     ├── NNNN-<english-slug>.md  # ADR
@@ -23,13 +25,25 @@ docs/
 
 - **PRD**：做什么、为谁做、什么场景、不做什么。
 - **设计**：当前系统的中高层设计，随项目演进更新。
-- **ADR**：一个决策一份文件，记录当前决策、依据、备选方案和影响。
+- **ADR**：一个主题一份文件，记录该主题下相关的当前决策、依据、备选方案和影响，以及决策产生的细节。
 
 ## 其他文档
 
 - `docs/` 中还可以放其他文档，如硬件规格手册、用户指南，格式和位置不作规定。
 - 三类文档的规则不适用于其他文档；其他文档只适用本文件中明确提到它们的条款。
 - 其他文档不再被设计和 `adr/` 中（不含 `deprecated/`）的 ADR 引用、也没有其他用途时，直接删除，历史由版本管理工具记录。
+
+## 项目 README
+
+仓库根目录的 `README.md` 面向第一次接触项目的人，不属于三类文档，不加 frontmatter。内容范围见 `review.md` 的 `readme` 一节。需求和设计只链接到 `docs/`，不复述。
+
+## 文档位置
+
+- 项目的文档只放在 `docs/`。`docs/` 之外原则上不放文档（`.md`、`.markdown`、`.rst`、`.adoc`、`.org` 文件），例外：
+  - 仓库根目录的 `README.md`、`LICENSE.md`、`AGENTS.md`、`CLAUDE.md`
+  - 仓库根目录下以 `.` 开头的工具配置目录，如 `.claude/`、`.github/`
+  - 上游 repo 的内容：git submodule，以及 `third_party/`、`vendor/` 目录下的内容
+- 不属于例外的文档，移入 `docs/` 作为三类文档或其他文档，或直接删除。代码中的注释不受本条约束。
 
 ## 引用规则
 
@@ -42,7 +56,14 @@ docs/
 ## 修改规则
 
 - PRD、设计：直接修改，历史由版本管理工具记录，文档中不写演进过程。
-- ADR：提议状态的修改规则见「ADR 状态」。生效后决策不变，只允许修改 `status`、错别字、与事实不符的笔误、失效的需求链接（依据仍成立时改为新编号）、失效的其他文档链接（依据仍成立时改为新文档），以及 review 发现的越界内容。决策变化时新建 ADR，旧 ADR 改为废弃。
+- ADR：提议状态的修改规则见「ADR 状态」。生效后决策不变，只允许修改 `status`、「细节」一节、错别字、与事实不符的笔误、失效的需求链接（依据仍成立时改为新编号）、失效的其他文档链接（依据仍成立时改为新文档），以及 review 发现的越界内容。主题下任一决策变化时，新建 ADR 取代整份旧 ADR，新 ADR 写入仍有效的决策，旧 ADR 改为废弃。
+
+## ADR 的主题、决策与细节
+
+- 主题：一份 ADR 只有一个主题，如「项目命令管理」。主题下可以有多个相关决策，如「用 Makefile 管理项目命令」「CI 只调用 make 目标」。互不相关的决策分成多份 ADR。
+- 决策：选了什么，以及由此带来的约束，写在「决策」一节。
+- 细节：在决策约束内可以调整的具体结果，如 Makefile 中有哪些目标，写在可选的「细节」一节。
+- 区分方法：修改后，「依据」「备选方案」的取舍和「影响」都仍成立的，是细节；否则是决策变化。
 
 ## 废弃 ADR
 
@@ -81,11 +102,14 @@ docs/
 
 - PRD：复制 `prd.template.md` 为 `prd.md`
 - 设计：复制 `design.template.md` 为 `design.md`
-- 模块设计：设计文档过大时，复制 `design.template.md` 为 `design-<模块>.md`；`design.md` 只保留总体与模块间协作，并链接各模块设计
+- 模块设计：按需为项目内的模块新建，复制 `design.template.md` 为 `design-<模块>.md`。一份模块设计只对应一个模块，`<模块>` 与代码中的模块名一致；有模块设计时，`design.md` 只保留总体与模块间协作，并链接各模块设计
 - ADR：复制 `adr/0000-template.md` 为 `adr/NNNN-<english-slug>.md`
+- 项目 README：复制 `readme.template.md` 为仓库根目录的 `README.md`
 
 ## Review
 
-三类文档每次修改后，运行 `python3 docs/check.py` 并修复全部 error。脚本执行本文件中可机械检查的规则，与本文件不一致时以本文件为准。
+三类文档每次修改后，运行 `python3 docs/check.py` 并修复全部 error。脚本执行本文件中可机械检查的规则，与本文件不一致时以本文件为准。修改 `check.py` 后运行 `python3 docs/test_check.py`。
 
 三类文档每次实质修改后，对照 `review.md` 中对应类型的目标和范围，检查是否有越界内容。三类文档 frontmatter 的 `review` 字段指向对应章节。废弃的 ADR 只检查 `status` 和所在目录。
+
+项目 README 实质修改后，或安装、运行方式和常用命令变化后，对照 `review.md` 的 `readme` 一节检查。

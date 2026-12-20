@@ -26,9 +26,8 @@ HA OTBR 集成 ──Wi-Fi：HTTP┘          ▼
 | RCP 固件 | 随主固件打包 | 运行在 H2 上的 802.15.4 射频协处理器；主固件启动时检查并刷写 |
 | 配对信息配置 | `config/` | 设备标识、配对码、证书路径和调试开关的来源 |
 | 生成脚本 | `scripts/gen_commissioning.py` | 校验配置，生成 factory 分区镜像、配对码清单和固件配置片段 |
-| 构建与依赖 | `Makefile`、`scripts/` | 准备依赖、编译、烧录、运行测试 |
-| 墨水屏插板 | `board/` | 插板 PCB 的生成脚本和嘉立创下单文件，见 `board/README.md` |
-| 外壳 | `enclosure/` | 外壳的 OpenSCAD 源文件 |
+| 构建与依赖 | `Makefile`、`scripts/` | 准备依赖、编译、烧录、运行测试，手动编译和排查方法见[开发说明](development.md) |
+| 墨水屏插板 | `board/` | 插板 PCB 的生成脚本和嘉立创下单文件，设计见[墨水屏插板设计](design-board.md) |
 
 主固件内部：
 
@@ -52,7 +51,7 @@ HA OTBR 集成 ──Wi-Fi：HTTP┘          ▼
 
 **设备端操作。** BOOT 键短按时重开配对窗口，长按 5 秒触发出厂复位。这两个操作不经过 HA。
 
-**状态显示。** 设备状态或屏幕上显示的内容变化时，`Display` 更新墨水屏，版式见[状态显示对照表](#状态显示对照表)。内容不变时不刷新，屏幕保留上一次的内容；刷新后屏幕进入休眠。默认局部刷新，距上一次全刷满 10 分钟后，下一次刷新改为全刷；上电后的第一次刷新也是全刷。
+**状态显示。** 设备状态或屏幕上显示的内容变化时，`Display` 经 SPI 更新[墨水屏插板](design-board.md)上的屏幕，版式见[状态显示对照表](#状态显示对照表)。内容不变时不刷新，屏幕保留上一次的内容；刷新后屏幕进入休眠。默认局部刷新，距上一次全刷满 10 分钟后，下一次刷新改为全刷；上电后的第一次刷新也是全刷。
 
 **构建期数据流。**
 
@@ -91,22 +90,24 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 `config/device.yaml` 是提交的默认值，`config/device.local.yaml` 只写要覆盖的字段，不提交。
 
-| 字段 | 说明 |
-| --- | --- |
-| `vendor_id`、`product_id` | VID/PID |
-| `vendor_name`、`product_name`、`serial_number`、`hardware_version`、`hardware_version_string` | 设备信息，写入 factory 分区 |
-| `discriminator`、`passcode` | 配对信息，决定配对二维码和手动配对码 |
-| `debug_shell` | 是否编入调试 shell，发布版保持关闭 |
-| `attestation` | 设备证明的 `dac_cert`、`dac_key`、`pai_cert`、`cd` 文件路径，以及 `mode`（取值 `test`、`custom`，目前只实现 `test`） |
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `vendor_id`、`product_id` | `0xFFF1`、`0x8000` | 测试 VID/PID；正式 VID 需加入 CSA |
+| `vendor_name`、`product_name`、`serial_number` | `TEST_VENDOR`、`Thread BR`、`TEST_SN` | 设备信息，写入 factory 分区 |
+| `hardware_version`、`hardware_version_string` | `0`、`TEST_VERSION` | 设备信息，写入 factory 分区 |
+| `discriminator` | `3840` | 配对信息，取值 0–4095 |
+| `passcode` | `20202021` | 配对信息，取值 1–99999998，不能是 `11111111` 等规范禁用值 |
+| `debug_shell` | `false` | 是否编入调试 shell，发布版保持关闭 |
+| `attestation` | `mode: test` | 设备证明的 `dac_cert`、`dac_key`、`pai_cert`、`cd` 文件路径，以及 `mode`（取值 `test`、`custom`，目前只实现 `test`） |
 
-生成脚本校验取值范围、禁用的配对码、拼错的字段名和证书文件是否存在。
+`discriminator` 和 `passcode` 决定配对二维码和手动配对码。生成脚本校验取值范围、禁用的配对码、拼错的字段名和证书文件是否存在；默认配置下还核对生成的二维码字符串和手动配对码是否为已知值。
 
 ### 生成产物
 
 | 产物 | 内容 |
 | --- | --- |
 | `out/factory_partition.bin` | factory 分区镜像：配对数据、设备信息、证书 |
-| `out/onboarding_codes.csv` | 配对二维码字符串和手动配对码，供外壳使用 |
+| `out/onboarding_codes.csv` | 配对二维码字符串和手动配对码 |
 | `firmware/sdkconfig.device` | 固件配置片段：调试 shell 开关、VID/PID、硬件版本 |
 
 ### 状态显示对照表
@@ -136,28 +137,6 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | 严重故障 | `FAULT` | 已连接时是 SSID，否则 `--` | 已有网络时是网络名，否则 `--` | `Reboot, or hold BOOT 5s` | 固件检测到无法自行恢复的错误 | 需要处理：重启设备，仍不行就出厂复位 |
 
 二维码内容是设备的 Matter 配对字符串，由固件按配对信息生成，位于标题和描述下方。
-
-### 墨水屏插板
-
-插板是自制的 PCB，决策见 [0009](adr/0009-eink-display.md)。屏幕的机械尺寸和引脚见[规格书](reference/waveshare-1.54inch-e-paper-v2-datasheet.pdf)，升压电路参考规格书第 1.6 节和 Waveshare 的[转接板原理图](reference/waveshare-1.54inch-e-paper-module-schematic.pdf)，开发板 J4 的信号见[原理图](reference/esp-thread-br-schematic-v1.3.pdf)，排针位置见[实物图](reference/esp-thread-br-board-front.webp)，开发板 3D 模型的获取方式和原理图版本说明见[参考资料](reference/README.md)。
-
-| 项 | 内容 |
-| --- | --- |
-| 外形 | 48.5 × 40 mm，宽度不超出开发板的 51 mm |
-| 连接 | 2×6 排母接 J4 的 1–12 脚，板子悬在开发板上方，元件面朝下 |
-| 屏幕 | 粘在朝上的一面；FPC 从靠 USB 口一侧的板边折到元件面，插入板上的 FPC 座，板上不开孔 |
-| 升压电路 | 电感升压加二极管电荷泵，产生屏需要的正负高压（PREVGH、PREVGL，目标约 ±20 V），参照 [Waveshare 转接板原理图](reference/waveshare-1.54inch-e-paper-module-schematic.pdf)；元件和仿真检查方法见 `board/README.md` |
-
-固件用到的 GPIO（J4 引脚与屏 FPC 的完整对应见 `board/README.md`）：
-
-| 信号 | GPIO | J4 脚 |
-| --- | --- | --- |
-| MOSI | GPIO15 | 5 |
-| SCK | GPIO16 | 6 |
-| CS | GPIO9 | 9 |
-| DC | GPIO14 | 10 |
-| RST | GPIO21 | 11 |
-| BUSY | GPIO47 | 12 |
 
 ### 按键
 
