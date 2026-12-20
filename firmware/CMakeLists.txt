@@ -34,6 +34,8 @@ include(${CMAKE_CURRENT_LIST_DIR}/third_party/connectedhomeip/examples/common/cm
 
 set(EXTRA_COMPONENT_DIRS
     "${CMAKE_CURRENT_LIST_DIR}/third_party/connectedhomeip/config/esp32/components"
+    # esp_ot_br_server 依赖它
+    "$ENV{IDF_PATH}/examples/common_components/protocol_examples_common"
 )
 
 project(chip-thread-br-app)

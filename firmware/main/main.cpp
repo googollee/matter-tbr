@@ -15,14 +15,14 @@
  *    See the License for the specific language governing permissions and
  *    limitations under the License.
  *
- *    Modified by Googol Lee (2026): added the BOOT button handler (Button.h) and the e-paper status display (Display.h).
+ *    Modified by Googol Lee (2026): added the BOOT button handler (Button.h) the e-paper status display (Display.h) and the border router REST server.
  */
 
+#include "BorderRouterDelegate.h"
 #include "Button.h"
 #include "DebugShell.h"
 #include "Display.h"
 #include "DeviceCallbacks.h"
-#include <platform/OpenThread/GenericThreadBorderRouterDelegate.h>
 
 #include <common/CHIPDeviceManager.h>
 #include <common/Esp32AppServer.h>
@@ -30,11 +30,14 @@
 #include <shell_extension/openthread_cli_register.h>
 
 #include "core/CHIPPersistentStorageDelegate.h"
+#include "esp_br_web.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_openthread_border_router.h"
+#include "esp_spiffs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "mdns.h"
 #include "nvs_flash.h"
 #include "shell_extension/launch.h"
 #include "support/CHIPMem.h"
@@ -80,8 +83,32 @@ static AppDeviceCallbacks EchoCallbacks;
 static AppDeviceCallbacksDelegate sAppDeviceCallbacksDelegate;
 
 static constexpr EndpointId kThreadBRMgmtEndpoint = 1;
-static ThreadBorderRouterManagement::GenericOpenThreadBorderRouterDelegate * sThreadBRDelegate;
+static BorderRouterDelegate * sThreadBRDelegate;
 static ThreadBorderRouterManagement::ServerInstance * sThreadBRMgmtInstance;
+
+// REST API 和网页界面,HA 的 OpenThread Border Router 集成经它管理 Thread 网络。
+// 服务在拿到 IP 后由组件自己启动,所以要在 Wi-Fi 连接之前调用。
+static esp_err_t StartBorderRouterWeb()
+{
+    esp_vfs_spiffs_conf_t conf = {};
+    conf.base_path             = "/spiffs";
+    conf.partition_label       = "web_storage";
+    conf.max_files             = 10;
+    esp_err_t err              = esp_vfs_spiffs_register(&conf);
+    if (err != ESP_OK)
+    {
+        return err;
+    }
+    // 组件要向 mDNS 注册回调;Matter 之后再调 mdns_init() 是无操作
+    err = mdns_init();
+    if (err != ESP_OK)
+    {
+        return err;
+    }
+    static char sBasePath[] = "/spiffs";
+    esp_br_web_start(sBasePath);
+    return ESP_OK;
+}
 
 static void InitServer(intptr_t context)
 {
@@ -90,7 +117,7 @@ static void InitServer(intptr_t context)
 
     Esp32AppServer::Init(); // Init ZCL Data Model and CHIP App Server AND Initialize device attestation config
     PersistentStorageDelegate * storageDelegate = &chip::Server::GetInstance().GetPersistentStorage();
-    sThreadBRDelegate = chip::Platform::New<ThreadBorderRouterManagement::GenericOpenThreadBorderRouterDelegate>(storageDelegate);
+    sThreadBRDelegate = chip::Platform::New<BorderRouterDelegate>(storageDelegate);
     sThreadBRMgmtInstance = chip::Platform::New<ThreadBorderRouterManagement::ServerInstance>(
         kThreadBRMgmtEndpoint, sThreadBRDelegate, chip::Server::GetInstance().GetFailSafeContext());
     char borderRouterName[] = "Espressif-ThreadBR";
@@ -131,6 +158,14 @@ extern "C" void app_main()
         return;
     }
 #endif
+
+    err = StartBorderRouterWeb();
+    if (err != ESP_OK)
+    {
+        ESP_LOGE(TAG, "Failed to start the border router web server: %s", esp_err_to_name(err));
+        DisplaySetFault();
+        return;
+    }
 
 #if CONFIG_ENABLE_CHIP_SHELL
 #if CONFIG_OPENTHREAD_CLI

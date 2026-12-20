@@ -1,6 +1,6 @@
 ---
 type: adr
-status: 生效
+status: 废弃（被 0010 取代）
 review: ../review.md#adr
 ---
 

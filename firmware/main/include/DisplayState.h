@@ -28,6 +28,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 enum class DisplayState
@@ -56,6 +57,8 @@ struct DeviceSnapshot
     bool borderRouterReady    = false; // the border router service is initialised
     char wifiName[33]         = {};    // SSID of the connected Wi-Fi network, empty if unknown
     char threadName[17]       = {};    // name of the active Thread network, empty if unknown
+    char ipv4[16]             = {};    // address of the Wi-Fi interface, empty if none
+    char ipv6[46]             = {};    // the IPv6 address to show (see Ipv6DisplayRank), empty if none
 };
 
 // Checks in the order of the table in docs/design.md; the first state that does not hold decides.
@@ -120,7 +123,7 @@ inline DisplayContent DisplayStateContent(DisplayState state)
     case DisplayState::kWifiConnecting:
         return { "Wi-Fi", "Please wait" };
     case DisplayState::kNoNetwork:
-        return { "No Thread", "Create in Matter app" };
+        return { "No Thread", "Add OTBR in HA" };
     case DisplayState::kThreadAttaching:
         return { "Thread", "Joining network..." };
     case DisplayState::kBorderRouterNotReady:
@@ -133,15 +136,19 @@ inline DisplayContent DisplayStateContent(DisplayState state)
     return { "", "" };
 }
 
-// The two network lines under the title, "WiFi: <name>" and "Thread: <name>".
+// The network lines under the title: "WiFi: <name>", the IP address and "Thread: <name>". `ip2` is only used
+// for an IPv6 address that does not fit one line.
 struct DisplayLines
 {
     char wifi[kMaxLineChars + 1]   = {};
+    char ip[kMaxLineChars + 1]     = {};
+    char ip2[kMaxLineChars + 1]    = {};
     char thread[kMaxLineChars + 1] = {};
 
     bool operator==(const DisplayLines & o) const
     {
-        return std::strcmp(wifi, o.wifi) == 0 && std::strcmp(thread, o.thread) == 0;
+        return std::strcmp(wifi, o.wifi) == 0 && std::strcmp(ip, o.ip) == 0 && std::strcmp(ip2, o.ip2) == 0 &&
+            std::strcmp(thread, o.thread) == 0;
     }
     bool operator!=(const DisplayLines & o) const { return !(*this == o); }
 };
@@ -166,6 +173,42 @@ inline void FormatLine(char * out, const char * label, const char * value)
         len                      = room;
     }
     out[labelLen + len] = '\0';
+}
+
+// Which IPv6 addresses can be typed into HA, by the first byte: unique local (fc00::/7) is preferred over global
+// (2000::/3); everything else, link-local included, is not shown (rank 0).
+inline int Ipv6DisplayRank(uint8_t firstByte)
+{
+    if ((firstByte & 0xFE) == 0xFC)
+    {
+        return 2;
+    }
+    return (firstByte & 0xE0) == 0x20 ? 1 : 0;
+}
+
+// "IP: <IPv4>" if there is one. Otherwise the IPv6 address without a label, never cut: one that is longer than a
+// line is broken after a colon into two. "IP: --" with neither.
+inline void FormatIpLines(DisplayLines & lines, const char * ipv4, const char * ipv6)
+{
+    const size_t len = std::strlen(ipv6);
+    if (ipv4[0] != '\0' || len == 0)
+    {
+        FormatLine(lines.ip, "IP: ", ipv4[0] != '\0' ? ipv4 : "--");
+        return;
+    }
+    if (len <= kMaxLineChars)
+    {
+        std::memcpy(lines.ip, ipv6, len + 1);
+        return;
+    }
+    size_t split = kMaxLineChars; // length of the first line
+    while (split > 1 && ipv6[split - 1] != ':')
+    {
+        --split;
+    }
+    std::memcpy(lines.ip, ipv6, split);
+    lines.ip[split] = '\0';
+    FormatLine(lines.ip2, "", ipv6 + split);
 }
 
 // Wi-Fi: the SSID once connected, "Connecting" while the state is "Wi-Fi connecting", otherwise "--".
@@ -193,6 +236,7 @@ inline DisplayLines FormatNetworkLines(DisplayState state, const DeviceSnapshot 
     }
     FormatLine(lines.wifi, "WiFi: ", wifi);
     FormatLine(lines.thread, "Thread: ", thread);
+    FormatIpLines(lines, s.ipv4, s.ipv6);
     return lines;
 }
 

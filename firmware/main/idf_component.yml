@@ -1,5 +1,10 @@
 ## IDF Component Manager Manifest File
 dependencies:
+    # OpenThread Border Router REST API(HA 的 otbr 集成用)和网页界面,固定到上游的某个提交
+    esp_ot_br_server:
+        git: https://github.com/espressif/esp-thread-br.git
+        path: components/esp_ot_br_server
+        version: "19fa16788f4a098563f66cbdcdf3cb8fd3505413"
     espressif/esp_lcd_ssd1681:
         version: "~0.1.0"
     espressif/esp_rcp_update:

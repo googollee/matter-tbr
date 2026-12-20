@@ -32,13 +32,13 @@
 constexpr int kDisplayMargin = 8;
 constexpr int kQrTopMargin   = 4;  // above the title when a QR code is shown, to leave room for the code
 constexpr int kTitleGap      = 16; // between the title and the Wi-Fi line
-constexpr int kLineGap       = 8;  // between the three left-aligned lines
+constexpr int kLineGap       = 8;  // between the left-aligned lines
 
 // `qrSize` is the number of modules per side (0 = no QR code available); `isBlack(x, y)` tells each module.
 // Pairing (QR code): the title and one hint line on top, centred, the code under them at the largest integer module
 // size that still leaves a quiet zone of 4 modules around it (the quiet zone is also the gap to the hint line).
-// Every other state: the centred title and three left-aligned lines (Wi-Fi, Thread, description), as one block
-// centred vertically.
+// Every other state: the centred title and the left-aligned lines (Wi-Fi, IP, Thread, description; the IP address
+// takes a second line when it has to), as one block centred vertically.
 template <typename IsBlack>
 void RenderDisplayState(Canvas & canvas, DisplayState state, const DisplayLines & lines, int qrSize, IsBlack isBlack)
 {
@@ -58,10 +58,16 @@ void RenderDisplayState(Canvas & canvas, DisplayState state, const DisplayLines 
         canvas.DrawModules(x, y + 4 * px, qrSize, px, isBlack);
         return;
     }
-    int height = kTitleFont.height + kTitleGap + 3 * kBodyFont.height + 2 * kLineGap;
+    const int count = lines.ip2[0] != '\0' ? 5 : 4;
+    int height      = kTitleFont.height + kTitleGap + count * kBodyFont.height + (count - 1) * kLineGap;
     int y      = (Canvas::kHeight - height) / 2;
     y += canvas.DrawTextCentered(y, content.title, kTitleFont) + kTitleGap;
     y += canvas.DrawText(kDisplayMargin, y, lines.wifi, kBodyFont) + kLineGap;
+    y += canvas.DrawText(kDisplayMargin, y, lines.ip, kBodyFont) + kLineGap;
+    if (lines.ip2[0] != '\0')
+    {
+        y += canvas.DrawText(kDisplayMargin, y, lines.ip2, kBodyFont) + kLineGap;
+    }
     y += canvas.DrawText(kDisplayMargin, y, lines.thread, kBodyFont) + kLineGap;
     canvas.DrawText(kDisplayMargin, y, content.hint, kBodyFont);
 }

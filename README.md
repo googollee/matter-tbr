@@ -2,7 +2,7 @@
 
 [![test](https://github.com/googollee/matter-tbr/actions/workflows/test.yml/badge.svg)](https://github.com/googollee/matter-tbr/actions/workflows/test.yml)
 
-基于 ESP Thread Border Router v1.2 开发板（ESP32-S3 + ESP32-H2）的 **Matter Thread Border Router** 固件，以及配套的 Home Assistant 集成。
+基于 ESP Thread Border Router v1.2 开发板（ESP32-S3 + ESP32-H2）的 **Matter Thread Border Router** 固件，用 Home Assistant 自带的 OpenThread Border Router 集成管理。
 
 板子烧录固件后，同时是：
 
@@ -11,7 +11,7 @@
 
 它**不承担 Matter Controller 角色**。
 
-配套的 **Home Assistant 自定义集成**（`homeassistant/`）让你在 HA 里查看边界路由器和 Thread 网络的状态、一键创建网络、不重建网络迁移信道、保持 HA 的 Thread 凭证与设备一致。
+Thread 网络经固件提供的 REST API 管理，不需要安装自定义集成。
 
 > 本项目不是 Matter 认证产品。使用 Matter SDK 不代表可以标称“Matter 兼容”或“已认证”；Matter 商标和 logo 归 CSA 联盟所有。
 
@@ -19,7 +19,6 @@
 
 - [快速开始](#快速开始)
 - [日常操作](#日常操作)
-- [Home Assistant 集成](#home-assistant-集成)
 - [配置](#配置)
 - [调试 shell](#调试-shell)
 - [使用须知](#使用须知)
@@ -27,7 +26,7 @@
 
 ## 快速开始
 
-从零到板子进入 Home Assistant，共四步：编译、烧录、配对、创建网络。
+从零到板子进入 Home Assistant，共四步：编译、烧录、配对、添加边界路由器。
 
 ### 1. 编译
 
@@ -48,11 +47,9 @@ make build
 | `make rcp` | 只编译 RCP |
 | `make flash PORT=...` | 烧录主固件和 factory 分区 |
 | `make flash-factory PORT=...` | 只烧录 factory 分区 |
-| `make component` | 检查语法和 JSON，把 HA 集成打包到 `out/thread_br/` 和 `out/thread_br.zip`（不含 `__pycache__`），见 [安装与升级](#安装与升级) |
 | `make enclosure` | 用 `config/`（含 `device.local.yaml`）的配对码渲染外壳，生成 `out/enclosure/base.stl` 和 `lid.stl`，见 [enclosure/README.md](enclosure/README.md)；需要 OpenSCAD（`OPENSCAD=路径` 可指定），不需要 SDK |
 | `make board` | 生成墨水屏插板的 KiCad 工程和嘉立创下单文件（Gerber、BOM、CPL）到 `out/board/`，见 [board/README.md](board/README.md)；需要 `kicad-cli`（KiCad 9 以上），不需要 SDK，第一次自动布线要 1–10 分钟 |
 | `make fw-test` | 固件逻辑（按键、状态显示）的主机端单元测试，不需要 ESP-IDF |
-| `make ha-test` | 跑 HA 集成的全部测试（只准备 `.venv` 并安装 HA 测试依赖，不下载 SDK）；`ARGS=...` 传给 pytest，如 `make ha-test ARGS="-k change -x"` |
 | `make clean` | 删除 `firmware/` 和 RCP 目录下的 `build/`、`managed_components/`、`sdkconfig`、`sdkconfig.old`，以及 `firmware/sdkconfig.device`、`out/`；不动 `.deps/` 和 `.venv/` |
 
 要点：
@@ -124,22 +121,20 @@ chip[SVR]: Manual pairing code: [34970112332]
 - matter-server 通常没有蓝牙硬件，BLE 配对只能在设备附近用手机完成。
 - Wi-Fi 凭证在配对时由手机经 Matter 写入设备，不在固件配置里。
 
-### 4. 创建 Thread 网络
+### 4. 添加边界路由器
 
-配对后板子上还没有 Thread 网络，见 [创建网络](#创建网络)。
+在 Home Assistant 里添加 **OpenThread Border Router** 集成，URL 填 `http://<设备IP>:80`。设备 IP 显示在墨水屏上（没有墨水屏时在路由器后台查），建议在路由器上给它保留固定地址。IPv6 地址要加方括号，如 `http://[fd00::1]:80`。
+
+设备上还没有 Thread 网络时，添加集成会自动处理：HA 有首选 Thread 网络就加入它，否则新建一个。
+
+在 HA 里点“将凭据发送至手机”前，手机要连到和设备相同的网段。手机在自己的网络里发现不了边界路由器时，会报 `Thread network credentials does not match with any of the active thread networks around`。HA 能看到路由器不代表手机能看到：两者可能在不同网段（如设备在单独的 IoT Wi-Fi 上）。存好后手机可以切回原来的网络。
 
 ## 日常操作
 
-- 创建 Thread 网络
-  - HA 设备页点“创建网络”，或 `thread_br.create_network`
-- 让这块板子加入 HA 的首选 Thread 网络（多边界路由器）
-  - 设备页“采纳首选网络”按钮，或 `thread_br.adopt_network`
-- 换 Thread 信道（不重建网络）
-  - `thread_br.change_channel`
-- 让 HA 的 Thread 凭证与设备一致
-  - 通常自动；也可在“修复”页点提交，或 `thread_br.sync_network`
-- 查看网络状态
-  - HA 里 “Thread Border Router” 设备的传感器
+- 换信道、让设备改用首选 Thread 网络
+  - 在 HA 的 Thread 面板里操作。改用首选网络只迁这一台设备，原网络里的其他设备不跟随
+- 查看状态
+  - 看墨水屏
 - 重开配对窗口
   - 短按 BOOT 键
 - 出厂复位（清 Wi-Fi、Thread、配对）
@@ -149,161 +144,12 @@ chip[SVR]: Manual pairing code: [34970112332]
 - 换配对码、VID/PID 等
   - 改 `config/device.local.yaml`，`make build` 后 `make flash`
 
-### 创建网络
-
-三种方式，效果相同：生成随机网络密钥和 PSKc、按环境自动选信道、通过 Matter 下发给设备、把凭证保存到 HA 的 Thread 凭证库并同步给 matter-server。
-
-- **HA 设备页的“创建网络”按钮**：用默认参数。设备上已有网络或正在创建/迁移时不可用，创建期间“网络”传感器显示“创建中”。
-- **`thread_br.create_network` 操作**（设置 → 开发者工具 → 操作，目标选“Thread BR Thread”设备）：可选网络名（1-16 字节）、信道（11-26）、密码短语（6-255 字节）。不填则网络名随机、信道自动选。
-- **命令行**：`homeassistant/tools/create_network.py`，默认只演练，`--apply` 才真正执行，且必须同时指定 `--save-dataset 文件` 保存 dataset（文件权限 0600）。直接连 matter-server 的 WebSocket，不经过 HA，**不会**更新 HA 的凭证库，需要之后再运行 `thread_br.sync_network`。
-
-创建需要 6-33 秒（设备要等 Thread 网络真正建立才返回）。新网络不会自动成为 HA 的**首选**网络（HA 里已有首选网络时）；要用它给 Thread 设备配网，请在 HA 的 Thread 页面设为首选。
-
-**只能创建一次。** Matter 标准没有删除网络的命令，设备上已有网络时会拒绝新的 dataset（错误码 203）。要重建，先在设备上清除：串口 `matter otcli factoryreset`（只清 Thread，保留配对），或长按 BOOT 键（连配对一起清）。⚠️ `factoryreset` 没有二次确认，执行前确认连的是哪块板子。
-
-**密码短语不保存。** 它只用于派生 PSKc；配对 Matter-over-Thread 设备用不到，只有外部 Thread commissioner 才需要。
-
-### 采纳已有网络（多个边界路由器）
-
-要让两块板子共用**同一个** Thread 网络（互为备份、设备可在两者之间漫游），第二块板子不能自己创建网络，而要加入第一块的网络。
-
-- **设备页的“采纳首选网络”按钮**：让这块板子加入 HA 的**首选 Thread 网络**。设备页的“首选网络”传感器显示当前关系：`无首选网络`（按钮不可用）、`已采纳`（设备已在首选网络里，按钮不可用）、`与首选不同`（按钮可用）。
-- **`thread_br.adopt_network` 操作**：同样的效果，另外可用 `source_device` 指定采纳哪个边界路由器当前所在的网络，用 `delay` 指定延迟（见下）。
-
-按设备当前状态分两种情况：
-
-| 设备状态 | 做法 |
-| --- | --- |
-| 没有网络 | 直接加入，几秒到一分钟，期间“网络”传感器显示“创建中”。 |
-| 已经在**另一个**网络里 | Matter 没有删除网络的命令，只能把**整个旧网络**迁到目标网络：延迟（默认 120 秒，30-600）到期后，旧网络里**所有设备一起切换**。 |
-
-⚠️ 第二种是覆盖，要知道：
-
-- 迁走的是整个旧网络，不只是这块板子。旧网络里有 Thread 设备或另一块边界路由器时，它们会一起被带走。传感器在“与首选不同”时会在属性里显示这块板子的**邻居数**，邻居数大于 0 就说明不是孤零零的一块。
-- **不能取消。** 提交后只能等延迟到期，之后再迁回去。
-- 这块板子必须是旧网络的 **Leader**，否则会被拒绝。设备上已有一次待生效的迁移时也会被拒绝。
-- 设备上最终的凭证与首选网络只差时间戳（必须比旧网络的新，否则网格会忽略），迁移完成后新凭证会自动存回 HA。
-- 这期间“网络”传感器显示“迁移信道中”。
-
-其他：
-
-- 凭证和第一块板子共用同一条，不会多出一份。
-- 第一块板子的网络若是用本集成创建的、且当时 HA 里没有首选网络，它就是首选网络，直接按按钮即可。
-- 之后改信道要在 **Leader** 上发起；第二块板子作为路由器会随网络一起切换。
-- 两块板子默认的 discriminator 和配对码相同，配对要一块一块来，或给第二块在 `config/device.local.yaml` 里改一个不同的 `discriminator`。
-
-### 迁移信道
-
-`thread_br.change_channel` 把现有网络迁到新信道，不重建、不用重新配对：网络名、PAN ID、密钥都不变，延迟到期后网络里所有设备同时切换。
-
-| 参数 | 说明 |
-| --- | --- |
-| `channel` | 目标信道 11-26；不填则自动选 |
-| `delay` | 延迟 30-600 秒，默认 120 |
-
-- 只在边界路由器是网络 **Leader** 时可用。
-- 新信道必须与当前信道不同，且在网络的信道掩码内（本项目创建的网络是 11-26）。
-- 设备上已有一次迁移在等延迟计时器时，再次迁移会被拒绝（提示“已经有一次信道迁移在等待生效”），等它生效后再改。这期间“网络”传感器显示“迁移信道中”。
-- 操作会等到设备报告已在新信道上，再保存新凭证；迁移期间“网络”传感器显示“迁移信道中”。
-- 超时仍未切换时会提示“稍后再看”：设备已收到变更，之后仍会生效，生效后凭证自动同步。
-- 命令行：`homeassistant/tools/change_channel.py`，默认只演练，`--apply` 才执行。
-
-### 自动选信道
-
-没指定信道时（创建、迁移都一样）按以下规则选，**这是启发式，不是射频测量**：
-
-1. 优先顺序 **25 → 15 → 26**（夹在 Wi-Fi 1/6/11 的空隙里；26 在个别射频上会降低发射功率，放最后）。
-2. 排除：
-   - ZHA 正在用的 Zigbee 信道（自动读取）：同频直接排除，相邻一个信道尽量避开；
-   - 你在选项里填的 Wi-Fi 信道所压住的 Thread 信道（Wi-Fi 1 → 11-14，6 → 16-19，11 → 21-24，13 → 23-26，14 → 25-26）；
-   - 你在选项里填的“要避开的 Thread 信道”。
-3. 首选信道都不行时，放宽“相邻信道”的限制；再不行，在所有信道里选离已知干扰最远的；全被排除则报错。
-4. 显式指定的 `channel` 永远优先。选择过程写进 HA 日志（`自动选信道 …`）。
-
-它只知道你告诉它的和 ZHA 里读到的：Zigbee2MQTT 的信道、邻居的 Wi-Fi 都看不到。
-
-### 凭证保持一致
-
-HA 的 Thread 凭证库里的 dataset 要和设备上的网络一致，否则给新 Thread 设备配网会拿到旧凭证。
-
-- 创建网络、迁移信道时，操作自己保存凭证。
-- 运行中观察到设备上的网络变了（别的工具创建或改了信道，或迁移超时后才生效），自动同步一次。
-- 启动时发现凭证没存、或比设备上的旧：不会擅自写入（也许是你有意删掉的），而是在 设置 → 系统 → 修复 里给出提示（“Thread 凭证没有保存” / “Thread 凭证已过期”），点“提交”即从设备读回并保存。
-- 创建、迁移进行中，自动同步和修复提示暂停。
-- 手动同步：`thread_br.sync_network`。
-
-“凭证”传感器的状态：`没有网络` / `已保存` / `未保存` / `已过期`。
+HA 里的“重置边界路由器”会报错 `Failed to call OTBR API`：设备收到请求后会重启，HA 紧接着的建网请求发不出去。重启后删除集成再重新添加。
 
 ### BOOT 键（GPIO0）
 
 - 短按：重新打开配对窗口（重复短按不报错）。
 - 长按 ≥ 5 秒：出厂复位，清空 Wi-Fi、Thread、配对信息并重启。
-
-## Home Assistant 集成
-
-### 安装与升级
-
-1. 把 `homeassistant/custom_components/thread_br/` 整个目录（或 `make component` 生成的 `out/thread_br/`）复制到 HA 配置目录的 `custom_components/` 下（不要带 `__pycache__`）。
-2. 重启 HA。
-3. 设置 → 设备与服务 → 添加集成 → “Thread Border Router”。需要 Matter 集成已加载，且板子已配对。
-
-升级时覆盖文件后必须**重启 HA**，只重载集成不够：HA 会把自定义集成的 Python 模块缓存在进程里，新模块、翻译、选项页都要重启才生效。`manifest.json` 声明的依赖（`matter`、`repairs`、`thread`、`python-otbr-api`）由 HA 自动处理。
-
-重载或卸载 Matter 集成后，本集成会自动跟着重载。
-
-针对 HA 2026.9 及以后版本（要求 Python ≥ 3.14.2）。
-
-### 设备在哪里
-
-集成为每个边界路由器注册**自己的设备**（名称形如 `Thread BR Thread`），不在 Matter 的设备页里——HA 2026.9 起一个集成不能往另一个集成的设备里加实体。它通过“连接到”关联到 Matter 设备，所以：
-
-- 从 设置 → 设备与服务 → Thread Border Router 进入；
-- 或在 Matter 设备页的“已连接设备”里找到它。
-
-### 实体
-
-| 实体 | 说明 |
-| --- | --- |
-| 网络（传感器） | `未创建` / `创建中` / `迁移信道中` / `已创建`；已创建时属性里有网络名、信道、PAN ID、Extended PAN ID（不含密钥） |
-| 信道、角色 | 当前信道；Thread 角色（Leader、路由器、终端设备等） |
-| 凭证 | HA 里是否保存了这个网络的凭证 |
-| 邻居数、路由器数 | 邻居表和路由表条目数 |
-| 分区 ID、Leader 路由器 ID | 排查用，**默认禁用**，在实体设置里启用 |
-| 接口（二进制传感器） | Thread 接口是否在运行 |
-| 网络故障（二进制传感器） | 链路断开、硬件故障、被干扰时为“开”，属性里列出具体故障 |
-| 创建网络（按钮） | 见 [创建网络](#创建网络) |
-| 首选网络（传感器） | 设备与 HA 首选 Thread 网络的关系：`无首选网络` / `已采纳` / `与首选不同`；与首选不同且设备在另一个网络里时，属性带邻居数 |
-| 采纳首选网络（按钮） | 仅在“与首选不同”时可用，见 [采纳已有网络](#采纳已有网络多个边界路由器) |
-
-状态每 30 秒向设备读取一次，收到相关属性变化通知时也会立即读取。读不到设备时实体显示“不可用”，恢复后自动恢复。
-
-### 选项
-
-设置 → 设备与服务 → Thread Border Router → 配置：
-
-- **附近的 Wi-Fi 信道（2.4 GHz）**：1-14，多选。
-- **要避开的 Thread 信道**：11-26，多选。
-
-用于 [自动选信道](#自动选信道)。
-
-### 四个操作
-
-在 设置 → 开发者工具 → 操作 里调用，目标选 Thread 边界路由器的**设备**：
-
-| 操作 | 说明 |
-| --- | --- |
-| `thread_br.create_network` | 创建网络，见 [创建网络](#创建网络) |
-| `thread_br.adopt_network` | 让没有网络的边界路由器加入已有网络，见 [采纳已有网络](#采纳已有网络多个边界路由器) |
-| `thread_br.change_channel` | 迁移信道，见 [迁移信道](#迁移信道) |
-| `thread_br.sync_network` | 从设备读回凭证，保存到 HA 的 Thread 凭证库和 matter-server |
-
-网络创建或迁移成功、但保存凭证失败时，会提示“凭证没能保存到 Home Assistant”；运行 `thread_br.sync_network` 补存（修复页里也会出现提示）。
-
-### 隐私
-
-凭证含网络密钥。HA 的 Thread 凭证库把它明文存在 `.storage/` 里（HA 自己的行为），集成不会把它写进日志。**matter-server 会把 `SetActiveDatasetRequest` 的完整 dataset 以 INFO 级别明文写进日志**（matter.js 的行为），请留意它的日志保留期限和访问权限，或调低日志级别。
-
-开发、内部设计与测试见 [homeassistant/README.md](homeassistant/README.md)。
 
 ## 配置
 
@@ -372,11 +218,8 @@ debug_shell: true
 
 ## 使用须知
 
-- **matter-server 的实现要认准**：常见镜像 `ghcr.io/matter-js/matterjs-server` 是 matter.js（Node.js）实现，**不是** `home-assistant-libs/python-matter-server`，WS API 字段约定不同。握手信息 `sdk_version` 形如 `matter-server/x.y.z (matter.js/a.b.c)` 即是前者。其 `device_command` 里**字节字段要用 base64**，十六进制会被当成 base64 静默解码成乱码。
-- **`SetActiveDatasetRequest` 要等 Thread 网络真正建立才返回**，耗时 6-33 秒，`interaction_timeout_ms` 建议 45-60 秒。客户端报 `Operation aborted` 不一定是失败，先别重试，去串口看 `matter otcli state` / `ifconfig`。它也可能是板子崩溃重启（matter-server 日志里同时有 `Peer reports shutdown` 和 `bootReason`，串口有 panic）。
-- **下发网络必须走完整三步**：`ArmFailSafe` → `SetActiveDatasetRequest` → `CommissioningComplete`。漏了最后一步，fail-safe 超时后设备会撤销网络，这是 Matter 标准的事务保护。迁移信道用的 `SetPendingDatasetRequest` 不需要 fail-safe。
+- **REST API 和网页界面没有认证**：局域网内能访问设备 80 端口的任何人都能读出 Thread 网络密钥，修改或清除网络。只在可信网络里使用。
 - **固件开着 `TestEventTrigger`，用 SDK 的公开默认 enable key**（`00112233445566778899aabbccddeeff`）。固件没有注册自己的触发器，影响有限；**发布前应关掉或换 key**。
-- **HA 自带的 Matter 集成没有 Thread Border Router Management 的图形化入口**，所以有本项目的 `thread_br` 集成。
 
 ## 硬件
 

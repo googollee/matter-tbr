@@ -11,7 +11,7 @@
 修改后运行对应的检查，全部通过才算完成。不要为了通过检查而修改或跳过测试、放宽检查规则；需要修改时，先询问用户。
 
 - 文档：`python3 docs/check.py`
-- 代码：`make fw-test`、`make ha-test`、`make component`（与 CI 一致）
+- 代码：`make fw-test`（与 CI 一致）
 - 墨水屏插板（`board/` 下的改动）：`make board-sim`（需要 kicad-cli 和 ngspice，不在 CI 里）
 
 检查命令未填写时，告诉用户缺少这一项检查，不要自行猜测命令。

@@ -147,7 +147,7 @@ static void TextsMatchTheDesignTable()
     CHECK(std::strcmp(DisplayStateText(S::kWifiConnecting), "Wi-Fi") == 0);
     CHECK(Hint(S::kWifiConnecting, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kNoNetwork), "No Thread") == 0);
-    CHECK(Hint(S::kNoNetwork, "Create in Matter app"));
+    CHECK(Hint(S::kNoNetwork, "Add OTBR in HA"));
     CHECK(std::strcmp(DisplayStateText(S::kThreadAttaching), "Thread") == 0);
     CHECK(Hint(S::kThreadAttaching, "Joining network..."));
     CHECK(std::strcmp(DisplayStateText(S::kBorderRouterNotReady), "Not ready") == 0);
@@ -244,6 +244,60 @@ static int CountBlack(const Canvas & c, int y0, int y1)
     return n;
 }
 
+static void IpLinesPreferIpv4AndNeverCutIpv6()
+{
+    DeviceSnapshot s = SnapshotFor(S::kReady);
+    DisplayLines l   = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.ip, "IP: --") == 0);
+    CHECK(l.ip2[0] == '\0');
+
+    std::strcpy(s.ipv4, "192.168.100.200");
+    std::strcpy(s.ipv6, "fd00::1");
+    l = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.ip, "IP: 192.168.100.200") == 0);
+    CHECK(l.ip2[0] == '\0');
+
+    s.ipv4[0] = '\0';
+    l         = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.ip, "fd00::1") == 0);
+    CHECK(l.ip2[0] == '\0');
+
+    // exactly one line
+    std::strcpy(s.ipv6, "fd12:3456:789a:1::abcde");
+    CHECK(static_cast<int>(std::strlen(s.ipv6)) == kMaxLineChars);
+    l = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.ip, s.ipv6) == 0);
+    CHECK(l.ip2[0] == '\0');
+
+    // the longest form: two lines, broken after a colon, nothing lost
+    std::strcpy(s.ipv6, "2408:8207:1234:5678:abcd:ef01:2345:6789");
+    l = FormatNetworkLines(S::kReady, s);
+    CHECK(std::strcmp(l.ip, "2408:8207:1234:5678:") == 0);
+    CHECK(std::strcmp(l.ip2, "abcd:ef01:2345:6789") == 0);
+
+    // an IP change redraws the screen
+    DisplayLines before = l;
+    s.ipv6[std::strlen(s.ipv6) - 1] = '0';
+    CHECK(FormatNetworkLines(S::kReady, s) != before);
+
+    // five lines still leave margin above and below
+    Canvas c;
+    RenderDisplayState(c, S::kReady, l, 0, [](int, int) { return false; });
+    CHECK(CountBlack(c, 0, kDisplayMargin) == 0);
+    CHECK(CountBlack(c, Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
+}
+
+static void OnlyUniqueLocalAndGlobalIpv6AreShown()
+{
+    CHECK(Ipv6DisplayRank(0xFD) > Ipv6DisplayRank(0x24));
+    CHECK(Ipv6DisplayRank(0xFC) == Ipv6DisplayRank(0xFD));
+    CHECK(Ipv6DisplayRank(0x20) > 0);
+    CHECK(Ipv6DisplayRank(0x3F) > 0);
+    CHECK(Ipv6DisplayRank(0xFE) == 0); // link-local
+    CHECK(Ipv6DisplayRank(0xFF) == 0); // multicast
+    CHECK(Ipv6DisplayRank(0x00) == 0);
+}
+
 static void EveryStateDrawsInsideTheScreenAndLooksDifferent()
 {
     const S all[] = { S::kStarting, S::kPairing, S::kPairingWindowClosed, S::kWifiConnecting, S::kNoNetwork,
@@ -259,7 +313,7 @@ static void EveryStateDrawsInsideTheScreenAndLooksDifferent()
         {
             CHECK(std::memcmp(shots[i].Data(), shots[j].Data(), Canvas::kBytes) != 0);
         }
-        // title and three lines leave margin above and below
+        // title and the lines leave margin above and below
         CHECK(CountBlack(shots[i], 0, kDisplayMargin) == 0);
         CHECK(CountBlack(shots[i], Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
     }
@@ -270,12 +324,12 @@ static void NetworkLinesAreLeftAlignedUnderTheTitle()
     Canvas c;
     DeviceSnapshot snap = SnapshotFor(S::kReady);
     RenderDisplayState(c, S::kReady, FormatNetworkLines(S::kReady, snap), 0, [](int, int) { return false; });
-    int height = kTitleFont.height + kTitleGap + 3 * kBodyFont.height + 2 * kLineGap;
+    int height = kTitleFont.height + kTitleGap + 4 * kBodyFont.height + 3 * kLineGap;
     int top    = (Canvas::kHeight - height) / 2;
     int lines  = top + kTitleFont.height + kTitleGap;
-    // the leftmost black pixel of each of the three lines is at or right of the margin, and the lines start together
-    int firstX[3];
-    for (int i = 0; i < 3; ++i)
+    // the leftmost black pixel of each of the four lines is at or right of the margin, and the lines start together
+    int firstX[4];
+    for (int i = 0; i < 4; ++i)
     {
         int y0    = lines + i * (kBodyFont.height + kLineGap);
         firstX[i] = Canvas::kWidth;
@@ -445,6 +499,8 @@ int main()
     LongNamesAreCutToFitTheLine();
     NetworkLinesAreLeftAlignedUnderTheTitle();
     EveryStateDrawsInsideTheScreenAndLooksDifferent();
+    IpLinesPreferIpv4AndNeverCutIpv6();
+    OnlyUniqueLocalAndGlobalIpv6AreShown();
     NonPairingStateHasNoQr();
     PairingStateDrawsQrBelowTheText();
     std::printf("%d checks, %d failures\n", sChecks, sFailures);

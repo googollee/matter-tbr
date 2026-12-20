@@ -1,4 +1,16 @@
 dependencies:
+  esp_ot_br_server:
+    component_hash: 35f2f4fb1f50d192bbbc6a02a12e45eb112d8b7be21efcddb42bba410ad95246
+    dependencies:
+    - name: espressif/cjson
+      rules:
+      - if: idf_version >= 6.0
+      version: ^1.7.19
+    source:
+      git: https://github.com/espressif/esp-thread-br.git
+      path: components/esp_ot_br_server
+      type: git
+    version: 19fa16788f4a098563f66cbdcdf3cb8fd3505413
   espressif/esp-serial-flasher:
     component_hash: 6f5d6859ce5b4a2d1a9eb42fa50aa1101096cb775cfea54440aab209bcb17c53
     dependencies:
@@ -101,7 +113,7 @@ dependencies:
       type: service
     version: 1.13.1
   espressif/usb_host_cdc_acm:
-    component_hash: 5bc1372b46de79ccae1dd17de48e30dfa1e8ab75269c2ebf54da01370f9e42fb
+    component_hash: adb13068187e723df8dbc2e42fcb15a765d4599a401e2e0385eff361d3fc5239
     dependencies:
     - name: idf
       require: private
@@ -123,7 +135,7 @@ dependencies:
     - esp32h4
     - esp32s31
     - linux
-    version: 2.4.1
+    version: 2.5.0
   espressif/usb_host_ch34x_vcp:
     component_hash: bf5e9c1c4e6e0a617cc268978b7ae4537d559e6c4b3bdae857dd05b703b4283c
     dependencies:
@@ -154,12 +166,13 @@ dependencies:
       type: idf
     version: 5.5.5
 direct_dependencies:
+- esp_ot_br_server
 - espressif/esp_delta_ota
 - espressif/esp_encrypted_img
 - espressif/esp_lcd_ssd1681
 - espressif/esp_rcp_update
 - espressif/esp_secure_cert_mgr
 - espressif/mdns
-manifest_hash: 2316fd174ffa1783c6cac1b8f634059b6185fa87fe48686d0412990beec8a0eb
+manifest_hash: 2e71a5e34744e9e6c08c90a5c39cd4dd57e6e2b1944608d0444e46c78bb883bb
 target: esp32s3
 version: 2.0.0

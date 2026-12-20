@@ -44,6 +44,7 @@
 #include <esp_lcd_panel_ssd1681.h>
 #include <esp_lcd_panel_vendor.h>
 #include <esp_log.h>
+#include <esp_netif.h>
 #include <esp_openthread.h>
 #include <esp_openthread_lock.h>
 #include <esp_timer.h>
@@ -51,6 +52,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <lwip/sockets.h>
 #include <openthread/dataset.h>
 #include <openthread/thread.h>
 
@@ -189,6 +191,33 @@ bool Refresh(RefreshMode mode)
     return ok;
 }
 
+// The addresses of the Wi-Fi interface; the Thread interface is not looked at.
+void ReadWifiAddresses(DeviceSnapshot & s)
+{
+    esp_netif_t * netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+    if (netif == nullptr)
+    {
+        return;
+    }
+    esp_netif_ip_info_t info = {};
+    if (esp_netif_get_ip_info(netif, &info) == ESP_OK && info.ip.addr != 0)
+    {
+        esp_ip4addr_ntoa(&info.ip, s.ipv4, sizeof(s.ipv4));
+    }
+    esp_ip6_addr_t addresses[CONFIG_LWIP_IPV6_NUM_ADDRESSES];
+    const int count = esp_netif_get_all_preferred_ip6(netif, addresses);
+    int best        = 0;
+    for (int i = 0; i < count; ++i)
+    {
+        // the address is in network byte order, so its first byte comes first in memory
+        const int rank = Ipv6DisplayRank(*reinterpret_cast<const uint8_t *>(addresses[i].addr));
+        if (rank > best && inet_ntop(AF_INET6, addresses[i].addr, s.ipv6, sizeof(s.ipv6)) != nullptr)
+        {
+            best = rank;
+        }
+    }
+}
+
 // Reads the Matter and OpenThread stacks. Only touches a stack once it is up.
 DeviceSnapshot TakeSnapshot()
 {
@@ -208,6 +237,10 @@ DeviceSnapshot TakeSnapshot()
         if (s.wifiConnected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK)
         {
             std::strncpy(s.wifiName, reinterpret_cast<const char *>(ap.ssid), sizeof(s.wifiName) - 1);
+        }
+        if (s.wifiConnected)
+        {
+            ReadWifiAddresses(s);
         }
     }
     otInstance * ot = esp_openthread_get_instance();

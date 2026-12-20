@@ -27,7 +27,6 @@ CONFIG_INPUTS := $(FW_DIR)/sdkconfig.defaults $(FW_DIR)/sdkconfig.device
 STAMP         := $(FW_DIR)/.sdkconfig.stamp
 
 FW_TEST_BUILD := $(OUT)/fw-test
-COMPONENT_SRC := $(ROOT)/homeassistant/custom_components/thread_br
 
 ENC_SRC  := $(ROOT)/enclosure/enclosure.scad
 ENC_OUT  := $(OUT)/enclosure
@@ -35,12 +34,12 @@ OPENSCAD ?= openscad
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build deps venv venv-test config rcp firmware flash flash-factory clean component ha-test fw-test enclosure board board-sim
+.PHONY: help build deps venv config rcp firmware flash flash-factory clean fw-test enclosure board board-sim
 
 help: ## 列出所有命令
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo
-	@echo "  变量: PORT=/dev/cu.usbmodemXXXX (flash 系列)  ARGS=\"pytest 参数\" (ha-test)"
+	@echo "  变量: PORT=/dev/cu.usbmodemXXXX (flash 系列)"
 
 build: firmware ## 准备依赖、生成配对数据并编译完整固件(RCP + 主固件)
 
@@ -54,12 +53,8 @@ deps: ## 只准备依赖(SDK、bootstrap、Mac 修复、.venv)
 	$(ROOT)/scripts/fix_on_mac.sh
 
 # 只准备项目 .venv(Python >= 3.14.2,只含项目脚本的依赖),已就绪时跳过
-venv: ## 只准备 .venv(Python >= 3.14.2,不含 HA 测试依赖)
+venv: ## 只准备 .venv(Python >= 3.14.2)
 	$(ROOT)/scripts/setup_venv.sh
-
-# 在 .venv 里再装 HA 集成的测试依赖(很大)
-venv-test: ## 准备 .venv 并安装 HA 测试依赖
-	$(ROOT)/scripts/setup_venv.sh --test
 
 # 根据 config/ 生成 out/factory_partition.bin 和 firmware/sdkconfig.device
 config: deps ## 根据 config/ 生成 factory 分区镜像和 sdkconfig 片段
@@ -103,18 +98,6 @@ clean: ## 清除编译产物和 out/(不动 .deps/ 和 .venv/)
 	rm -rf $(RCP_DIR)/build $(RCP_DIR)/managed_components \
 	       $(RCP_DIR)/sdkconfig $(RCP_DIR)/sdkconfig.old
 
-# HA 集成是纯 Python,没有编译步骤:检查语法和 JSON,再打包成可直接复制到
-# HA 配置目录 custom_components/ 下的目录和 zip(不含 __pycache__)
-component: venv ## 检查并打包 HA 集成到 out/thread_br/ 和 .zip
-	$(PY) -c "import ast, json, pathlib; src = pathlib.Path('$(COMPONENT_SRC)'); \
-	  [ast.parse(f.read_text(), str(f)) for f in src.rglob('*.py')]; \
-	  [json.loads(f.read_text()) for f in src.rglob('*.json')]"
-	rm -rf $(OUT)/thread_br $(OUT)/thread_br.zip
-	mkdir -p $(OUT)
-	rsync -a --exclude '__pycache__' --exclude '*.pyc' $(COMPONENT_SRC)/ $(OUT)/thread_br/
-	cd $(OUT) && zip -qr thread_br.zip thread_br
-	@echo "已生成 $(OUT)/thread_br/ 和 $(OUT)/thread_br.zip;复制到 HA 的 custom_components/ 后重启 HA"
-
 # 外壳:把 config/ 里的配对信息(含 device.local.yaml 的覆盖)用 -D 传给 OpenSCAD,
 # 渲染两个零件到 out/enclosure/。不需要 SDK,需要 OpenSCAD。
 enclosure: venv ## 用 config/ 的配对码渲染外壳(base.stl、lid.stl)到 out/enclosure/
@@ -140,9 +123,6 @@ board-sim: board ## 重新生成板子并仿真升压电路,按判据检查(需�
 	@command -v ngspice >/dev/null || { echo "找不到 ngspice(macOS: brew install ngspice)"; exit 1; }
 	$(PY) -m unittest discover -s $(ROOT)/board/sim -p 'test_*.py'
 	$(PY) $(ROOT)/board/sim/run.py $(OUT)/board/epaper.kicad_pcb $(OUT)/board/sim
-
-ha-test: venv-test ## 跑 HA 集成的全部测试(ARGS 传给 pytest)
-	$(PY) -m pytest homeassistant/tests -o asyncio_mode=auto $(ARGS)
 
 fw-test: ## 固件逻辑的主机端单元测试(不需要 ESP-IDF)
 	@mkdir -p $(FW_TEST_BUILD)
