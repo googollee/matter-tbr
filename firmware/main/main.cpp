@@ -18,6 +18,7 @@
  *    Modified by Googol Lee (2026): added the BOOT button handler (Button.h) the e-paper status display (Display.h) and the border router REST server.
  */
 
+#include "BootReason.h"
 #include "BorderRouterDelegate.h"
 #include "Button.h"
 #include "DebugShell.h"
@@ -158,6 +159,7 @@ extern "C" void app_main()
     ESP_LOGI(TAG, "==================================================");
     ESP_LOGI(TAG, "chip-esp32-thread-br-example starting");
     ESP_LOGI(TAG, "==================================================");
+    InitBootReason();
 
 #if CHIP_DEVICE_CONFIG_ENABLE_WIFI
     if (DeviceLayer::Internal::ESP32Utils::InitWiFiStack() != CHIP_NO_ERROR)

@@ -114,3 +114,5 @@ fw-test: ## 固件逻辑的主机端单元测试(不需要 ESP-IDF)
 	$(CC) -c -O1 -o $(FW_TEST_BUILD)/qrcodegen.o $(FW_DIR)/main/qrcodegen/qrcodegen.c
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -o $(FW_TEST_BUILD)/display_test $(FW_DIR)/test/display_test.cpp $(FW_TEST_BUILD)/qrcodegen.o
 	$(FW_TEST_BUILD)/display_test
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -I $(FW_DIR)/test/mock -o $(FW_TEST_BUILD)/reset_reason_test $(FW_DIR)/test/reset_reason_test.cpp
+	$(FW_TEST_BUILD)/reset_reason_test

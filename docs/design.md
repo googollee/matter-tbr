@@ -39,6 +39,7 @@ HA OTBR 集成 ──Wi-Fi：HTTP┘          ▼
 | REST 服务 | 上游 `esp_ot_br_server` 组件，在端口 80 提供 REST API 和网页界面 |
 | `Button`、`ButtonLogic` | `Button` 处理 GPIO 和定时器并执行动作；`ButtonLogic` 只做按键判断，不依赖 ESP-IDF，可在主机上单元测试 |
 | `Display` | 自绘 200×200 一位色帧缓冲：文字用内置的 ASCII 点阵字体，二维码用 `qrcodegen` 生成；经 `esp_lcd_ssd1681` 刷新墨水屏，决定局部刷新还是全刷 |
+| `BootReason`、`ResetReasonLogic` | `BootReason` 在启动时打印复位原因，并替换平台的诊断数据提供者以补全 BootReason 的取值；`ResetReasonLogic` 只做复位原因的映射，不依赖 ESP-IDF 和 Matter，可在主机上单元测试 |
 | `DebugShell` | 仅调试构建存在，提供 OpenThread 命令行和任务栈查看 |
 
 ## 协作方式
@@ -71,6 +72,7 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | Cluster | 内容 |
 | --- | --- |
 | Thread Border Router Management `0x452` | 属性：BorderRouterName、BorderAgentID、ThreadVersion、InterfaceEnabled、ActiveDatasetTimestamp、PendingDatasetTimestamp。命令：GetActiveDatasetRequest、GetPendingDatasetRequest、SetActiveDatasetRequest（需在 fail-safe 保护下下发并提交；设备已有网络时被拒绝）、SetPendingDatasetRequest（不需要 fail-safe） |
+| General Diagnostics `0x33` | 属性 BootReason 的取值见[启动原因](#启动原因)，其余属性由 SDK 提供 |
 | Thread Network Diagnostics `0x35` | 属性：Channel、RoutingRole、NetworkName、PanId、ExtendedPanId、NeighborTable、RouteTable、PartitionId、LeaderRouterId、ActiveNetworkFaultsList。没有命令 |
 
 没有删除网络的命令。
@@ -141,6 +143,21 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 ### 按键
 
 BOOT 键接 GPIO0。短按重开配对窗口；持续按住 5 秒以上触发出厂复位。Matter 服务初始化完成之前（包括启动中途失败），长按直接擦除 `nvs` 分区并重启，短按无效。
+
+### 启动原因
+
+设备启动时在日志里打印 ESP-IDF 的复位原因，用于排查重启。Matter 的 General Diagnostics 属性 BootReason 先取平台层的结果，平台层没有给出取值（Unspecified）时，按下表由复位原因补全；平台层已有的映射与下表一致。Matter 的取值里没有“崩溃”，崩溃类复位归入软件看门狗复位，要区分具体原因以日志为准。
+
+| ESP-IDF 复位原因 | BootReason |
+| --- | --- |
+| `POWERON`、`EXT` | PowerOnReboot |
+| `BROWNOUT`、`PWR_GLITCH` | BrownOutReset |
+| `SW`、`USB` | SoftwareReset |
+| `PANIC`、`INT_WDT`、`TASK_WDT`、`CPU_LOCKUP` | SoftwareWatchdogReset |
+| `WDT` | HardwareWatchdogReset |
+| `UNKNOWN`、`DEEPSLEEP`、`SDIO`、`JTAG`、`EFUSE` | Unspecified |
+
+OTA 升级后的首次启动，平台层报告 SoftwareUpdateCompleted，不走上表。
 
 ## 数据
 
