@@ -96,8 +96,8 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `vendor_id`、`product_id` | `0xFFF1`、`0x8000` | 测试 VID/PID；正式 VID 需加入 CSA |
-| `vendor_name`、`product_name`、`serial_number` | `TEST_VENDOR`、`Thread BR`、`TEST_SN` | 设备信息，写入 factory 分区 |
-| `hardware_version`、`hardware_version_string` | `0`、`TEST_VERSION` | 设备信息，写入 factory 分区 |
+| `vendor_name`、`product_name`、`serial_number` | `Googol Lee`、`Matter TBR`、`TEST_SN` | 设备信息，写入 factory 分区 |
+| `hardware_version`、`hardware_version_string` | `0`、`v1.0` | 设备信息，写入 factory 分区 |
 | `discriminator` | `3840` | 配对信息，取值 0–4095 |
 | `passcode` | `20202021` | 配对信息，取值 1–99999998，不能是 `11111111` 等规范禁用值 |
 | `debug_shell` | `false` | 是否编入调试 shell，发布版保持关闭 |
