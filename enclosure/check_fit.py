@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Googol Lee
-"""用开发板的包络模型核对外壳：干涉检查，以及插板能否沿预设路径装进前壳的沟槽。
+"""用开发板的包络模型核对外壳：干涉检查，以及插板能否沿预设路径装进前壳的角托。
 
 用法：python3 check_fit.py
 
@@ -20,13 +20,13 @@ OPENSCAD = os.environ.get("OPENSCAD", "openscad")
 TOL = 0.01          # 干涉体积的容差，mm3
 MARGIN = 0.15       # 插板和屏幕每边外扩的量，模拟打印和粘贴的误差
 
-# 插板装入前壳的路径：（倾角°，平移 mm），倾角是插板左端朝下的角度。
-# 路径是在 MARGIN 外扩下搜出来的；改了外壳或插板的参数后，如果下面检查不过，需要重新搜一条。
-ENTRY = (11, -2.125)                                       # 从开口方向送入的姿态
-ENTRY_DZ = [-15.0 + i for i in range(16)]                  # 送入的过程：z 方向从 -15 移到 0
-PATH = [(11, -2.125), (11, -2.0), (11, -1.875), (11, -1.75), (11, -1.625), (11, -1.5), (10, -1.375),
-        (9, -1.25), (8, -1.125), (7, -1.0), (6, -0.875), (5, -0.75), (4, -0.625), (3, -0.5),
-        (2, -0.375), (1, -0.25), (0, -0.125), (0, 0.0)]
+# 插板装入前壳的路径：先靠左（让开两个角托），从开口方向竖直送到滑行高度，再向右平移到位，最后落下压在角托上。
+# 路径上每个姿态下插板外扩 MARGIN；最后一步是插板贴着角托的终态，不外扩。
+SLIDE_LEFT = -6.0                                           # 靠左的平移量：板右缘外扩后要在角托尖（右缘左侧 5.7 mm）之外
+SLIDE_DZ = 0.25                                             # 平移时抬高的量：比终态高，才能越过角托；屏幕顶面留的 0.5 mm 也够
+RISE = [SLIDE_LEFT, [-15.0 + i for i in range(15)] + [SLIDE_DZ]]        # 竖直送入：z 方向从 -15 升到滑行高度
+SLIDE = [-6.0 + 0.5 * i for i in range(13)]                 # 平移到位：-6.0 … 0.0
+DROP = [0.25, 0.2, 0.15]                                    # 落下，再贴到角托上
 
 
 def stl_volume(path):
@@ -57,7 +57,7 @@ def check_controls(tmp):
     """对照：这些已知会相交的组合必须报出体积，否则说明检查本身没起作用（比如模型被 OpenSCAD 当成空几何）。"""
     controls = {
         "开发板包络与 PCB 范围": "intersection() { dev_board(); translate([0, 0, -1.3]) cube([51, 51, 1.6]); }",
-        "不倾斜直接左移 2.1 mm 的插板与前壳": "intersection() { front_shell(); plugin_pose(0, -2.1, 0, 0); }",
+        "左移 2.1 mm 且下沉 0.3 mm 的插板与前壳": "intersection() { front_shell(); plugin_pose(0, -2.1, -0.3, 0); }",
         "下移 1 mm 的小柱与开发板按键": "intersection() { translate([0, 0, -1]) button_boot(); dev_board(); }",
         "上移 4 mm 的后壳与开发板": "intersection() { translate([0, 0, 4]) back_shell(); dev_board(); }",
     }
@@ -86,13 +86,16 @@ def check_interference(tmp):
 
 
 def check_insertion(tmp):
-    """插板外扩 MARGIN 后，沿预设路径装入：先从开口方向送入，再斜插进沟槽并放平。"""
-    poses = [(*ENTRY, dz) for dz in ENTRY_DZ] + [(p, t, 0.0) for p, t in PATH]
+    """插板外扩 MARGIN 后，沿预设路径装入前壳；最后是不外扩的终态，贴着角托。"""
+    poses = [(0, RISE[0], dz, MARGIN) for dz in RISE[1]]
+    poses += [(0, tx, SLIDE_DZ, MARGIN) for tx in SLIDE]
+    poses += [(0, 0.0, dz, MARGIN) for dz in DROP]
+    poses += [(0, 0.0, 0.0, 0.0)]
     bad = []
-    for phi, tx, dz in poses:
-        v = overlap(f"intersection() {{ front_shell(); plugin_pose({phi}, {tx}, {dz}, {MARGIN}); }}", tmp)
+    for phi, tx, dz, m in poses:
+        v = overlap(f"intersection() {{ front_shell(); plugin_pose({phi}, {tx}, {dz}, {m}); }}", tmp)
         if v > TOL:
-            bad.append(f"插板姿态（倾角 {phi}°，平移 {tx}，z 偏移 {dz}）与前壳干涉 {v:.2f} mm3")
+            bad.append(f"插板姿态（平移 {tx}，z 偏移 {dz}，外扩 {m}）与前壳干涉 {v:.2f} mm3")
     print(f"  检查了 {len(poses)} 个姿态，{len(bad)} 个干涉")
     return bad
 

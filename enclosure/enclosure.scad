@@ -3,7 +3,7 @@
 //
 // 外壳：前壳、后壳、按钮小柱。用 OpenSCAD 生成：
 //   openscad -D 'part="front"' -o front.stl -o front.3mf enclosure.scad
-// part 取 "front"、"back"、"button"（打印方向），或 "assembly"（装配位置）、"exploded"（爆炸图，带颜色）用于预览。
+// part 取 "front"、"back"、"button"（打印方向），或 "assembly"（装配位置）、"exploded"（爆炸图）、"groove"（板角的角托）用于预览。
 //
 // 坐标系：开发板 ESP Thread BR 的 STEP 坐标，单位 mm。原点在板子左下角，x 向右（USB 在右），
 // y 向上（H2 在上，S3 在下），z 向上，z=0 是 STEP 里元件的基准面，PCB 顶面在 z=0.3。
@@ -41,13 +41,13 @@ AA_CENTER = [24.58, 27.0];          // 屏幕显示区中心（27×27）
 
 // ---------------------------------------------------------------- 外壳参数
 WALL = 1.6;
-CLR = 1.0;                          // 左侧装配间隙：插板要斜着插进沟槽再放平，需要这段余量
+CLR = 7.0;                          // 左侧装配间隙：插板先靠左放进来，再向右平移让开角托，要比角托直角边多 1 mm
 SEAM = USB_Z;                       // 分型面
 FLOOR_T = 1.6;
 FLOOR_TOP = PIN_TAIL - 0.5;         // 内腔底面：留出针尾间隙
 FLOOR_BOT = FLOOR_TOP - FLOOR_T;
 PLATE_T = 1.6;
-PLATE_U = SCREEN_TOP + 0.2;         // 前壳面板内侧
+PLATE_U = SCREEN_TOP + 0.5;         // 前壳面板内侧：屏幕顶面留 0.5，插板平移时要让屏幕过得去
 TOP = PLATE_U + PLATE_T;            // 前壳面板外侧
 
 XI = [-CLR, USB_X_MAX + 0.5];       // 内腔 x、y 范围
@@ -72,15 +72,8 @@ TEXT_SIZE = 2.4;                    // 字高
 TEXT_DEPTH = 0.4;                   // 阴刻深度
 TEXT_FONT = "Liberation Sans:style=Bold";
 
-// 插板的滑入沟槽（前壳，靠 USB 一侧的两个角）
-GROOVE_X0 = 46.7;                   // 沟槽口
-GROOVE_END = 49.1;                  // 沟槽底
-GROOVE_Z = [PLUG_BOT - 0.2, PLUG_TOP + 0.2];   // 沟槽高 2.0
-GROOVE_LIP = 1.0;                   // 沟槽下方的唇厚
-GROOVE_LEAD = 0.7;                  // 沟槽口上下边角的 45° 导角
-GROOVE_Y = [[7.0, 11.0], [43.0, 47.0]];
-PAD_FRONT_GAP = 0.3;                // 凸台底面高出插板顶面的间隙
-PADS_FRONT = [[0.6, 4.6, 7.2, 11.2], [0.6, 4.6, 42.8, 46.8]];   // J1 侧压在插板上方的小凸台 [x0,x1,y0,y1]
+PAD_FRONT_GAP = 0.5;                // 凸台底面高出插板顶面的间隙
+PADS_FRONT = [[0.6, 2.3, 7.2, 11.2], [0.6, 2.3, 42.8, 46.8]];   // J1 侧压在插板上方的小凸台 [x0,x1,y0,y1]
 
 // 前后壳的 M2 自攻螺丝柱：位于 PCB 范围外、天线净空外的空地
 SCREW_POS = [[2.6, -4.2], [49.3, -4.2], [49.3, 54.5], [22.0, 54.5]];
@@ -96,7 +89,7 @@ PADS_BACK = [[0.3, 2.1, 0.5, 6.0], [0.3, 2.1, 44.0, 50.0], [49.0, 50.8, 0.5, 6.0
              [49.0, 50.8, 44.0, 50.0], [28.0, 32.0, 0.5, 6.0], [30.0, 34.0, 44.0, 50.0]];
 PAD_GAP = 0.2;                      // 凸台顶面低于 PCB 底面
 STOPS = [[31, 35, -2.3, -0.3], [38, 42, -2.3, -0.3], [31, 35, 51.3, 53.3], [38, 42, 51.3, 53.3],
-         [XI[0] - 0.1, -0.3, 20.0, 26.0], [XI[0] - 0.1, -0.3, 36.0, 40.0],     // 左侧，贴内壁
+         [-1.3, -0.3, 20.0, 26.0], [-1.3, -0.3, 36.0, 40.0],                   // 左侧
          [51.3, XI[1] + 0.1, 20.0, 26.0], [51.3, XI[1] + 0.1, 40.0, 48.0]];    // 右侧，贴内壁，避开 USB 口
 
 // ---------------------------------------------------------------- 基本形状
@@ -132,20 +125,14 @@ module front_shell() {
             }
             // 螺丝立柱
             for (p = SCREW_POS) cyl(p[0], p[1], SEAM, PLATE_U + 0.1, POST_D);
-            // 插板沟槽的块，从面板垂下
-            for (g = GROOVE_Y)
-                box(GROOVE_X0, XI[1] + 0.2, g[0], g[1], GROOVE_Z[0] - GROOVE_LIP, PLATE_U + 0.1);
+            // 插板的角托，从面板垂下
+            corner_support_low();
+            corner_support_high();
             // J1 侧压住插板的小凸台
             for (p = PADS_FRONT) box(p[0], p[1], p[2], p[3], PLUG_TOP + PAD_FRONT_GAP, PLATE_U + 0.1);
         }
-        // 沟槽和导角
-        for (g = GROOVE_Y) {
-            box(GROOVE_X0 - 0.1, GROOVE_END, g[0] - 0.1, g[1] + 0.1, GROOVE_Z[0], GROOVE_Z[1]);
-            x0 = GROOVE_X0 - 0.1;
-            d = GROOVE_LEAD;
-            wedge_y([[x0, GROOVE_Z[0] - d], [x0 + d + 0.1, GROOVE_Z[0] + 0.01], [x0, GROOVE_Z[0] + 0.01]], g[0] - 0.1, g[1] + 0.1);
-            wedge_y([[x0, GROOVE_Z[1] + d], [x0 + d + 0.1, GROOVE_Z[1] - 0.01], [x0, GROOVE_Z[1] - 0.01]], g[0] - 0.1, g[1] + 0.1);
-        }
+        // 按钮法兰让位：角托的墙会碰到 RST 的法兰
+        for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], PLATE_U - BTN_FLANGE_T - 0.2, PLATE_U, BTN_FLANGE_D + 0.4);
         // 螺丝孔
         for (p = SCREW_POS) cyl(p[0], p[1], SEAM - 0.1, SEAM + PILOT_DEPTH, PILOT_D);
         // 屏幕窗口、按钮孔
@@ -290,6 +277,40 @@ module exploded() {
     color([0.80, 0.82, 0.84]) translate([0, 0, EXPLODE_DZ[4]]) front_shell();
 }
 
+// ---------------------------------------------------------------- 插板角托：俯视为等腰直角三角形
+// 靠 USB 的两个板角各一个，只托板子，不碰屏幕。直角顶点在板角外侧，两条直角边沿着板子的两条边，是包住板边的两堵墙（竖直，不悬空）；
+// 托住板底的是一块等腰直角三角形的托板，斜边在板子里面，只靠两堵墙支撑，倒置打印时是两边搭桥。
+CS_LEG = 6.0;                       // 直角边长（墙长，也是托板的直角边长）
+CS_GAP = 0.3;                       // 墙内侧到板边的间隙
+CS_WALL = 1.2;                      // 墙厚
+CS_LEDGE_T = 1.0;                   // 托板厚
+CS_LEDGE_TOP = PLUG_BOT;            // 托板上表面：直接托住板底，不留间隙，板装好后不晃
+
+// 靠 y 小的那个板角（板角在 (PLUG_X[1], PLUG_Y[0])，板在它的 -x、+y 一侧）
+module corner_support_low() {
+    xc = PLUG_X[1] + CS_GAP;            // 直角顶点（墙内侧）的 x
+    yc = PLUG_Y[0] - CS_GAP;            // 直角顶点（墙内侧）的 y
+    zb = CS_LEDGE_TOP - CS_LEDGE_T;
+    zt = PLATE_U + 0.1;                 // 墙一直接到面板
+    box(xc, xc + CS_WALL, yc - CS_WALL, yc + CS_LEG, zb, zt);            // 沿板右缘的墙
+    box(xc - CS_LEG, xc + CS_WALL, yc - CS_WALL, yc, zb, zt);            // 沿板下缘的墙
+    translate([0, 0, zb]) linear_extrude(CS_LEDGE_T)                      // 托板
+        polygon([[xc + 0.01, yc - 0.01], [xc - CS_LEG, yc - 0.01], [xc + 0.01, yc + CS_LEG]]);
+}
+
+// 另一个板角：关于板的 y 向中线镜像
+module corner_support_high() {
+    yz = (PLUG_Y[0] + PLUG_Y[1]) / 2;
+    translate([0, yz, 0]) mirror([0, 1, 0]) translate([0, -yz, 0]) corner_support_low();
+}
+
+// 预览：一个板角的角托，加上旁边的面板和插板的角
+module groove_preview() {
+    color([0.55, 0.60, 0.68]) corner_support_low();
+    color([0.80, 0.82, 0.84]) box(PLUG_X[1] - 12, PLUG_X[1] + 4, PLUG_Y[0] - 4, PLUG_Y[0] + 12, PLATE_U, TOP);
+    color([0.10, 0.24, 0.51]) box(PLUG_X[1] - 12, PLUG_X[1], PLUG_Y[0], PLUG_Y[0] + 12, PLUG_BOT, PLUG_TOP);
+}
+
 // ---------------------------------------------------------------- 打印方向（开口朝上、最低面在 z=0）
 module print_front() { translate([0, 0, TOP]) rotate([180, 0, 0]) front_shell(); }
 module print_back() { translate([0, 0, -FLOOR_BOT]) back_shell(); }
@@ -300,6 +321,7 @@ if (part == "front") print_front();
 else if (part == "back") print_back();
 else if (part == "button") print_button();
 else if (part == "exploded") exploded();
+else if (part == "groove") groove_preview();
 else if (part == "assembly") {
     // 装配位置的预览：按钮在 BOOT、RST 键上方
     front_shell();
