@@ -27,6 +27,14 @@ Thread 网络由 HA 自带的 OpenThread Border Router 集成和 Thread 面板�
 
 网络管理走加密且需授权的 Matter 通道，功能也更多，但集成的维护成本由本项目承担。
 
+### 等 HA 自带的 Matter 集成支持经 Matter 管理边界路由器（未采纳）
+
+HA 上游有一组修改，让 Matter 集成支持 Matter Network Infrastructure Manager，并提供导入 Thread 网络、合并网络、轮换密钥和更换信道等操作，总览见 [home-assistant/core#194051](https://github.com/home-assistant/core/pull/194051)。它落地后，网络管理可以走 Matter 通道，不必依赖没有认证的 REST API。
+
+不采纳的原因是这组修改尚未完成，HA 发布版还没有提供这些能力，不能作为接入方式。
+
+这组修改在 HA 发布版中完成后，须重新评估本决策。
+
 ### 换用 `esp-thread-br` 的示例固件，去掉 Matter（未采纳）
 
 失去 Matter 配对，要另做一套取得 Wi-Fi 凭证的方式，见 [F-002](../prd.md#f-002)。
