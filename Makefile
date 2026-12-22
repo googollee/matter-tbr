@@ -30,7 +30,7 @@ FW_TEST_BUILD := $(OUT)/fw-test
 
 .DEFAULT_GOAL := build
 
-.PHONY: help build deps venv config rcp firmware flash flash-factory clean fw-test board board-sim
+.PHONY: help build deps venv config rcp firmware flash flash-factory clean fw-test board board-sim enclosure enclosure-check
 
 help: ## 列出所有命令
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  make %-14s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -106,6 +106,22 @@ board-sim: board ## 重新生成板子并仿真升压电路,按判据检查(需�
 	@command -v ngspice >/dev/null || { echo "找不到 ngspice(macOS: brew install ngspice)"; exit 1; }
 	$(PY) -m unittest discover -s $(ROOT)/board/sim -p 'test_*.py'
 	$(PY) $(ROOT)/board/sim/run.py $(OUT)/board/epaper.kicad_pcb $(OUT)/board/sim
+
+# 外壳:用 OpenSCAD 生成前壳、后壳和按钮小柱的 STL 和 3MF 到 out/enclosure/。
+# 只需要 openscad 命令,不需要 SDK 和 .venv
+enclosure: ## 生成外壳的 STL 和 3MF 到 out/enclosure/(需要 openscad)
+	@command -v openscad >/dev/null || { echo "找不到 openscad(macOS: brew install openscad)"; exit 1; }
+	@mkdir -p $(OUT)/enclosure
+	@for p in front back button; do \
+	  echo "openscad $$p"; \
+	  openscad -D "part=\"$$p\"" -o $(OUT)/enclosure/$$p.stl -o $(OUT)/enclosure/$$p.3mf \
+	    $(ROOT)/enclosure/enclosure.scad || exit 1; \
+	done
+
+# 核对外壳:与开发板包络的干涉,以及插板能否沿预设路径装进前壳的沟槽(几秒)。不在 CI 里
+enclosure-check: ## 核对外壳与开发板的干涉和插板装入(需要 openscad)
+	@command -v openscad >/dev/null || { echo "找不到 openscad(macOS: brew install openscad)"; exit 1; }
+	python3 $(ROOT)/enclosure/check_fit.py
 
 fw-test: ## 固件逻辑的主机端单元测试(不需要 ESP-IDF)
 	@mkdir -p $(FW_TEST_BUILD)

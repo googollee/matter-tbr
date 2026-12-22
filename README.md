@@ -41,6 +41,8 @@ make build
 | `make flash-factory PORT=...` | 只烧录 factory 分区 |
 | `make board` | 生成墨水屏插板的 KiCad 工程和嘉立创下单文件（Gerber、BOM、CPL）到 `out/board/`，见[插板设计](docs/design-board.md)；需要 `kicad-cli`（KiCad 9 以上），不需要 SDK，第一次自动布线要 1–10 分钟 |
 | `make board-sim` | 重新生成插板并仿真升压电路，按判据检查；在 `make board` 的要求之外还需要 `ngspice` |
+| `make enclosure` | 生成外壳的前壳、后壳和按钮小柱的 STL 和 3MF 到 `out/enclosure/`，见[外壳设计](docs/design-enclosure.md)；需要 `openscad`，不需要 SDK |
+| `make enclosure-check` | 核对外壳与开发板的干涉和插板装入；需要 `openscad` |
 | `make fw-test` | 固件逻辑（按键、状态显示）的主机端单元测试，不需要 ESP-IDF |
 | `make clean` | 删除 `firmware/` 和 RCP 目录下的 `build/`、`managed_components/`、`sdkconfig`、`sdkconfig.old`，以及 `firmware/sdkconfig.device`、`out/`；不动 `.deps/` 和 `.venv/` |
 
@@ -142,6 +144,7 @@ macOS 下两个口各自出现 `/dev/cu.usbmodemXXXXXXXX`；同一个物理口�
 - [设计](docs/design.md)
 - [开发说明](docs/development.md)
 - [墨水屏插板设计](docs/design-board.md)
+- [外壳设计](docs/design-enclosure.md)
 
 ## 许可证
 

@@ -28,6 +28,7 @@ HA OTBR 集成 ──Wi-Fi：HTTP┘          ▼
 | 生成脚本 | `scripts/gen_commissioning.py` | 校验配置，生成 factory 分区镜像、配对码清单和固件配置片段 |
 | 构建与依赖 | `Makefile`、`scripts/` | 准备依赖、编译、烧录、运行测试，手动编译和排查方法见[开发说明](development.md) |
 | 墨水屏插板 | `board/` | 插板 PCB 的生成脚本和嘉立创下单文件，设计见[墨水屏插板设计](design-board.md) |
+| 外壳 | `enclosure/` | 外壳的 OpenSCAD 源文件和装入核对脚本，设计见[外壳设计](design-enclosure.md) |
 
 主固件内部：
 
@@ -199,3 +200,4 @@ OTA 升级后的首次启动，平台层报告 SoftwareUpdateCompleted，不走�
 - [0004 构建方式](adr/0004-build-system.md)：Makefile、依赖、Python 环境。
 - [0009 用墨水屏插板显示设备状态](adr/0009-eink-display.md)：屏幕、插板和驱动的选型。
 - [0010 用 OpenThread Border Router REST API 接入 HA](adr/0010-openthread-rest.md)：Thread 网络的管理方式。
+- [0011 外壳](adr/0011-enclosure.md)：外壳形态、分型方式、按钮、插板的固定方式。
