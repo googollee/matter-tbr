@@ -141,13 +141,15 @@ static void TextsMatchTheDesignTable()
     CHECK(std::strcmp(DisplayStateText(S::kStarting), "Starting") == 0);
     CHECK(Hint(S::kStarting, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kPairing), "Pairing") == 0);
-    CHECK(Hint(S::kPairing, "Scan with Matter app"));
+    CHECK(Hint(S::kPairing, "Scan with HA app"));
     CHECK(std::strcmp(DisplayStateText(S::kPairingWindowClosed), "Not paired") == 0);
     CHECK(Hint(S::kPairingWindowClosed, "Press BOOT to pair"));
     CHECK(std::strcmp(DisplayStateText(S::kWifiConnecting), "Wi-Fi") == 0);
     CHECK(Hint(S::kWifiConnecting, "Please wait"));
     CHECK(std::strcmp(DisplayStateText(S::kNoNetwork), "No Thread") == 0);
-    CHECK(Hint(S::kNoNetwork, "Add OTBR in HA"));
+    CHECK(Hint(S::kNoNetwork, "Add OTBR(http://IP)"));
+    CHECK(std::strcmp(DisplayStateContent(S::kNoNetwork).hint2, "in HA") == 0);
+    CHECK(std::strcmp(DisplayStateContent(S::kReady).hint2, "") == 0);
     CHECK(std::strcmp(DisplayStateText(S::kThreadAttaching), "Thread") == 0);
     CHECK(Hint(S::kThreadAttaching, "Joining network..."));
     CHECK(std::strcmp(DisplayStateText(S::kBorderRouterNotReady), "Not ready") == 0);
@@ -171,6 +173,7 @@ static void EveryLineFitsTheScreen()
         DisplayContent c = DisplayStateContent(st);
         CHECK(Canvas::TextWidth(c.title, kTitleFont) <= Canvas::kWidth);
         CHECK(static_cast<int>(std::strlen(c.hint)) <= kMaxLineChars);
+        CHECK(static_cast<int>(std::strlen(c.hint2)) <= kMaxLineChars);
         CHECK(2 * kDisplayMargin + kMaxLineChars * kBodyFont.width <= Canvas::kWidth);
     }
 }
@@ -194,7 +197,7 @@ static void NetworkLinesShowNamesAndStatus()
 
     l = FormatNetworkLines(S::kNoNetwork, SnapshotFor(S::kNoNetwork));
     CHECK(std::strcmp(l.wifi, "WiFi: HomeNet") == 0);
-    CHECK(std::strcmp(l.thread, "Thread: None") == 0);
+    CHECK(l.thread[0] == '\0'); // no Thread line while there is no network
 
     // Thread attaching still shows the network name, the border router state does not change the lines
     l = FormatNetworkLines(S::kThreadAttaching, SnapshotFor(S::kThreadAttaching));
@@ -287,15 +290,94 @@ static void IpLinesPreferIpv4AndNeverCutIpv6()
     CHECK(CountBlack(c, Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
 }
 
-static void OnlyUniqueLocalAndGlobalIpv6AreShown()
+static void NoThreadStateKeepsIpv4OnOneLineAndPutsIpv6UnderIpLabel()
 {
-    CHECK(Ipv6DisplayRank(0xFD) > Ipv6DisplayRank(0x24));
-    CHECK(Ipv6DisplayRank(0xFC) == Ipv6DisplayRank(0xFD));
-    CHECK(Ipv6DisplayRank(0x20) > 0);
-    CHECK(Ipv6DisplayRank(0x3F) > 0);
-    CHECK(Ipv6DisplayRank(0xFE) == 0); // link-local
-    CHECK(Ipv6DisplayRank(0xFF) == 0); // multicast
-    CHECK(Ipv6DisplayRank(0x00) == 0);
+    DeviceSnapshot s = SnapshotFor(S::kNoNetwork);
+    DisplayLines l   = FormatNetworkLines(S::kNoNetwork, s);
+    CHECK(std::strcmp(l.ip, "IP: --") == 0);
+    CHECK(l.ipLabel[0] == '\0');
+
+    std::strcpy(s.ipv4, "192.168.100.200");
+    std::strcpy(s.ipv6, "2408:8207:1234:5678:abcd:ef01:2345:6789");
+    l = FormatNetworkLines(S::kNoNetwork, s);
+    CHECK(std::strcmp(l.ip, "IP: 192.168.100.200") == 0);
+    CHECK(l.ipLabel[0] == '\0');
+    CHECK(l.ip2[0] == '\0');
+    CHECK(l.thread[0] == '\0');
+
+    // the longest IPv6 address: "IP:" on its own line, the address on the two lines below it, nothing lost
+    s.ipv4[0] = '\0';
+    l         = FormatNetworkLines(S::kNoNetwork, s);
+    CHECK(std::strcmp(l.ipLabel, "IP:") == 0);
+    CHECK(std::strcmp(l.ip, "2408:8207:1234:5678:") == 0);
+    CHECK(std::strcmp(l.ip2, "abcd:ef01:2345:6789") == 0);
+
+    // every other state keeps the address without a label
+    l = FormatNetworkLines(S::kReady, s);
+    CHECK(l.ipLabel[0] == '\0');
+    CHECK(std::strcmp(l.ip, "2408:8207:1234:5678:") == 0);
+    CHECK(std::strcmp(l.thread, "Thread: MyThread") == 0 || std::strcmp(l.thread, "Thread: --") == 0);
+
+    // six lines (Wi-Fi, "IP:", two address lines, two description lines) still leave margin above and below
+    l = FormatNetworkLines(S::kNoNetwork, s);
+    Canvas c;
+    RenderDisplayState(c, S::kNoNetwork, l, 0, [](int, int) { return false; });
+    CHECK(CountBlack(c, 0, kDisplayMargin) == 0);
+    CHECK(CountBlack(c, Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
+    CHECK(CountBlack(c, 0, Canvas::kHeight) > 0);
+}
+
+static void FaultScreenShowsWhyOnItsOwnLine()
+{
+    const FaultCode all[] = { FaultCode::kNvs,         FaultCode::kEventLoop,    FaultCode::kWifi,
+                              FaultCode::kWebServer,   FaultCode::kMatterInit,   FaultCode::kServerStart,
+                              FaultCode::kThreadBrMgmt, FaultCode::kBorderRouter, FaultCode::kQrCode };
+    DeviceSnapshot s      = SnapshotFor(S::kFault);
+    for (FaultCode code : all)
+    {
+        CHECK(FaultCodeText(code)[0] != '\0');
+        s.faultCode    = code;
+        DisplayLines l = FormatNetworkLines(S::kFault, s);
+        CHECK(std::strncmp(l.fault, "Error: ", 7) == 0);
+        CHECK(std::strcmp(l.fault + 7, FaultCodeText(code)) == 0);
+        CHECK(static_cast<int>(std::strlen(l.fault)) <= kMaxLineChars);
+    }
+
+    // the reason is part of what is drawn, so a new one redraws the screen
+    s.faultCode     = FaultCode::kNvs;
+    DisplayLines a  = FormatNetworkLines(S::kFault, s);
+    s.faultCode     = FaultCode::kWifi;
+    CHECK(FormatNetworkLines(S::kFault, s) != a);
+
+    // no reason, or not in the FAULT state: no line
+    s.faultCode = FaultCode::kNone;
+    CHECK(FormatNetworkLines(S::kFault, s).fault[0] == '\0');
+    s.faultCode = FaultCode::kNvs;
+    CHECK(FormatNetworkLines(S::kReady, s).fault[0] == '\0');
+
+    // the worst case, a two line IPv6 address: six lines, still margin above and below
+    std::strcpy(s.ipv6, "2408:8207:1234:5678:abcd:ef01:2345:6789");
+    DisplayLines l = FormatNetworkLines(S::kFault, s);
+    CHECK(l.ip2[0] != '\0');
+    Canvas c;
+    RenderDisplayState(c, S::kFault, l, 0, [](int, int) { return false; });
+    CHECK(CountBlack(c, 0, kDisplayMargin) == 0);
+    CHECK(CountBlack(c, Canvas::kHeight - kDisplayMargin, Canvas::kHeight) == 0);
+    CHECK(CountBlack(c, 0, Canvas::kHeight) > 0);
+}
+
+static void Ipv6AddressesAreRankedUniqueLocalGlobalLinkLocal()
+{
+    CHECK(Ipv6DisplayRank(0xFD, 0x00) > Ipv6DisplayRank(0x24, 0x08));
+    CHECK(Ipv6DisplayRank(0x24, 0x08) > Ipv6DisplayRank(0xFE, 0x80));
+    CHECK(Ipv6DisplayRank(0xFC, 0x00) == Ipv6DisplayRank(0xFD, 0x00));
+    CHECK(Ipv6DisplayRank(0x20, 0x01) > 0);
+    CHECK(Ipv6DisplayRank(0x3F, 0xFF) > 0);
+    CHECK(Ipv6DisplayRank(0xFE, 0x80) > 0); // link-local, fe80::/10
+    CHECK(Ipv6DisplayRank(0xFE, 0xBF) > 0);
+    CHECK(Ipv6DisplayRank(0xFE, 0xC0) == 0); // site-local, deprecated
+    CHECK(Ipv6DisplayRank(0xFF, 0x02) == 0); // multicast
+    CHECK(Ipv6DisplayRank(0x00, 0x00) == 0);
 }
 
 static void EveryStateDrawsInsideTheScreenAndLooksDifferent()
@@ -500,7 +582,9 @@ int main()
     NetworkLinesAreLeftAlignedUnderTheTitle();
     EveryStateDrawsInsideTheScreenAndLooksDifferent();
     IpLinesPreferIpv4AndNeverCutIpv6();
-    OnlyUniqueLocalAndGlobalIpv6AreShown();
+    NoThreadStateKeepsIpv4OnOneLineAndPutsIpv6UnderIpLabel();
+    FaultScreenShowsWhyOnItsOwnLine();
+    Ipv6AddressesAreRankedUniqueLocalGlobalLinkLocal();
     NonPairingStateHasNoQr();
     PairingStateDrawsQrBelowTheText();
     std::printf("%d checks, %d failures\n", sChecks, sFailures);

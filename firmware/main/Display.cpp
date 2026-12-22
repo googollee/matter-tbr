@@ -81,6 +81,7 @@ constexpr TickType_t kRefreshTimeout = pdMS_TO_TICKS(10 * 1000);
 constexpr int kPollsPerRefreshRetry  = 30; // after a failed refresh, wait this many polls before trying again
 
 std::atomic<bool> sFault{ false };
+std::atomic<int> sFaultCode{ static_cast<int>(FaultCode::kNone) };
 std::atomic<bool> sServerReady{ false };
 std::atomic<bool> sBorderRouterReady{ false };
 
@@ -210,7 +211,8 @@ void ReadWifiAddresses(DeviceSnapshot & s)
     for (int i = 0; i < count; ++i)
     {
         // the address is in network byte order, so its first byte comes first in memory
-        const int rank = Ipv6DisplayRank(*reinterpret_cast<const uint8_t *>(addresses[i].addr));
+        const uint8_t * bytes = reinterpret_cast<const uint8_t *>(addresses[i].addr);
+        const int rank        = Ipv6DisplayRank(bytes[0], bytes[1]);
         if (rank > best && inet_ntop(AF_INET6, addresses[i].addr, s.ipv6, sizeof(s.ipv6)) != nullptr)
         {
             best = rank;
@@ -223,6 +225,7 @@ DeviceSnapshot TakeSnapshot()
 {
     DeviceSnapshot s;
     s.fault       = sFault.load();
+    s.faultCode   = static_cast<FaultCode>(sFaultCode.load());
     s.serverReady = sServerReady.load();
     s.borderRouterReady = sBorderRouterReady.load();
     if (s.serverReady)
@@ -316,6 +319,12 @@ void DisplayTask(void *)
             continue;
         }
         int qrSize = DisplayStateShowsQr(state) ? MakePairingQr(qr, temp) : 0;
+        if (DisplayStateShowsQr(state) && qrSize == 0)
+        {
+            // no pairing code to show: report it, the next poll draws the FAULT screen
+            DisplaySetFault(FaultCode::kQrCode);
+            continue;
+        }
         RenderDisplayState(sCanvas, state, lines, qrSize, [&](int x, int y) { return qrcodegen_getModule(qr, x, y); });
         uint64_t now     = static_cast<uint64_t>(esp_timer_get_time()) / 1000;
         RefreshMode mode = policy.NextMode(now);
@@ -354,7 +363,9 @@ void DisplaySetBorderRouterReady()
     sBorderRouterReady = true;
 }
 
-void DisplaySetFault()
+void DisplaySetFault(FaultCode why)
 {
+    int none = static_cast<int>(FaultCode::kNone);
+    sFaultCode.compare_exchange_strong(none, static_cast<int>(why)); // keep the first reason
     sFault = true;
 }

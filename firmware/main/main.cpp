@@ -128,7 +128,7 @@ static void InitServer(intptr_t context)
     {
         // go on: the rest of Matter and the REST API do not depend on this cluster
         ESP_LOGE(TAG, "Failed to initialize the Thread BR management cluster: %" CHIP_ERROR_FORMAT, err.Format());
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kThreadBrMgmt);
     }
     ButtonSetMatterReady();
     DisplaySetServerReady();
@@ -145,14 +145,14 @@ extern "C" void app_main()
     if (err != ESP_OK)
     {
         ESP_LOGE(TAG, "nvs_flash_init() failed: %s", esp_err_to_name(err));
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kNvs);
         return;
     }
     err = esp_event_loop_create_default();
     if (err != ESP_OK)
     {
         ESP_LOGE(TAG, "esp_event_loop_create_default() failed: %s", esp_err_to_name(err));
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kEventLoop);
         return;
     }
 
@@ -165,7 +165,7 @@ extern "C" void app_main()
     if (DeviceLayer::Internal::ESP32Utils::InitWiFiStack() != CHIP_NO_ERROR)
     {
         ESP_LOGE(TAG, "Failed to initialize the Wi-Fi stack");
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kWifi);
         return;
     }
 #endif
@@ -175,7 +175,7 @@ extern "C" void app_main()
     {
         ESP_LOGE(TAG, "Failed to start the border router web server: %s", esp_err_to_name(err));
         // only HA's way in is lost: go on, so that Matter still works
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kWebServer);
     }
 
 #if CONFIG_ENABLE_CHIP_SHELL
@@ -194,7 +194,7 @@ extern "C" void app_main()
     if (error != CHIP_NO_ERROR)
     {
         ESP_LOGE(TAG, "device.Init() failed: %" CHIP_ERROR_FORMAT, error.Format());
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kMatterInit);
         return;
     }
 
@@ -213,7 +213,7 @@ extern "C" void app_main()
     if (error != CHIP_NO_ERROR)
     {
         ESP_LOGE(TAG, "Failed to schedule the server start-up: %" CHIP_ERROR_FORMAT, error.Format());
-        DisplaySetFault();
+        DisplaySetFault(FaultCode::kServerStart);
     }
 }
 

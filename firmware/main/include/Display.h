@@ -26,6 +26,8 @@
 
 #pragma once
 
+#include "DisplayState.h"
+
 /** Starts the display task. Does nothing when CONFIG_EPAPER_DISPLAY is off. */
 void InitDisplay();
 
@@ -36,4 +38,5 @@ void DisplaySetServerReady();
 void DisplaySetBorderRouterReady();
 
 /** An unrecoverable error happened; the screen shows FAULT from now on. */
-void DisplaySetFault();
+// Enters the FAULT state. The first `why` reported stays on the screen.
+void DisplaySetFault(FaultCode why);

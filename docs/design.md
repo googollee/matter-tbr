@@ -120,25 +120,41 @@ config/device.local.yaml（不提交） ─► gen_commissioning.py ─┬─►
 
 - Wi-Fi 行写 `WiFi: ` 加名字，Thread 行写 `Thread: ` 加名字，取值见下表；`--` 表示还没轮到。
 - 名字放不下时，截断并以 `..` 结尾。
-- IP 行显示设备在 Wi-Fi 接口上的一个地址，供[添加到 HA](prd.md#f-014) 时填写；等待配对以外的状态都有这一行。
+- IP 行显示设备在 Wi-Fi 接口上的一个地址，供[添加到 HA](prd.md#f-014) 时填写；二维码版式（Pairing）以外的状态都有这一行。
   - 有 IPv4 地址时显示 `IP: ` 加 IPv4 地址。
-  - 没有 IPv4、有 IPv6 地址时显示 IPv6 地址，不带 `IP: ` 前缀，完整显示不截断：超过 23 个字符时分两行，在冒号后断开。IPv6 地址优先取唯一本地地址，其次全局地址；不显示链路本地地址和 Thread 接口的地址。
+  - 没有 IPv4、有 IPv6 地址时显示 IPv6 地址，不带 `IP: ` 前缀，完整显示不截断：超过 23 个字符时分两行，在冒号后断开。IPv6 地址优先取唯一本地地址，其次全局地址，最后是链路本地地址；不显示 Thread 接口的地址。
   - 两者都没有时显示 `IP: --`。
+  - 未建网状态例外：只有 IPv6 地址时，上方多一行单独的 `IP:`，地址的分行规则同上，最多六行小字，仍能放进屏幕；有 IPv4 或没有地址时与上面相同。
+  - 未建网状态的描述里，`IP` 指上方显示的地址；地址是 IPv6 时，要自己加方括号。没有地址时描述照常显示。
 - 屏幕直接显示 SSID 和 Thread 网络名，不做隐藏。
 
 | 状态 | 标题 | Wi-Fi 行 | Thread 行 | 描述 | 含义 | 用户该做什么 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 启动中 | `Starting` | `--` | `--` | `Please wait` | 设备刚上电，固件在初始化 | 只需等待 |
-| 等待配对 | `Pairing` | 无 | 无 | `Scan with Matter app`（一行小字），下方显示配对二维码 | 配对窗口已打开，等待手机配对 | 需要操作：用手机扫二维码配对 |
+| 等待配对 | `Pairing` | 无 | 无 | `Scan with HA app`（一行小字），下方显示配对二维码 | 配对窗口已打开，等待手机配对 | 需要操作：用手机扫二维码配对 |
 | 等待配对（窗口已关） | `Not paired` | `--` | `--` | `Press BOOT to pair` | 设备还没有配对，配对窗口超时关闭了 | 需要操作：短按 BOOT 键重新打开配对窗口，屏幕随后变为上一行的外观 |
 | Wi-Fi 连接中 | `Wi-Fi` | `Connecting` | `--` | `Please wait` | 正在连接已配置的 Wi-Fi | 只需等待 |
-| 未建网 | `No Thread` | SSID | `None` | `Add OTBR in HA` | 设备还没有 Thread 网络 | 需要操作：在 HA 中添加 OpenThread Border Router 集成 |
+| 未建网 | `No Thread` | SSID | 无此行 | `Add OTBR(http://IP)`，下一行 `in HA` | 设备还没有 Thread 网络 | 需要操作：在 HA 中添加 OpenThread Border Router 集成 |
 | Thread 连接中 | `Thread` | SSID | 网络名 | `Joining network...` | 设备正在加入或建立 Thread 网络 | 只需等待 |
 | 边界路由未就绪 | `Not ready` | SSID | 网络名 | `Router starting` | Thread 网络已有，边界路由还没起来 | 只需等待 |
 | 全部正常 | `Ready` | SSID | 网络名 | `All OK` | Wi-Fi、Thread 网络和边界路由都正常 | 无需操作 |
-| 严重故障 | `FAULT` | 已连接时是 SSID，否则 `--` | 已有网络时是网络名，否则 `--` | `Reboot, or hold BOOT 5s` | 固件检测到无法自行恢复的错误 | 需要处理：重启设备，仍不行就出厂复位 |
+| 严重故障 | `FAULT` | 已连接时是 SSID，否则 `--` | 已有网络时是网络名，否则 `--` | `Reboot, or hold BOOT 5s`，下一行 `Error: <原因>`，原因见下 | 固件检测到无法自行恢复的错误 | 需要处理：重启设备，仍不行就出厂复位 |
 
-二维码内容是设备的 Matter 配对字符串，由固件按配对信息生成，位于标题和描述下方。
+二维码内容是设备的 Matter 配对字符串，由固件按配对信息生成，位于标题和描述下方。配对字符串生成失败、没有二维码可显示时，设备进入严重故障状态。
+
+严重故障状态的 `Error:` 行写第一个报告的原因，之后的不覆盖：
+
+| 原因 | 含义 |
+| --- | --- |
+| `NVS` | 非易失存储初始化失败 |
+| `EVENT LOOP` | 系统事件循环创建失败 |
+| `WIFI` | Wi-Fi 协议栈初始化失败 |
+| `WEB SERVER` | 边界路由的 REST 服务没有启动，Matter 仍可用 |
+| `MATTER INIT` | Matter 设备管理器初始化失败 |
+| `SERVER START` | Matter 服务的启动没有排上 |
+| `TBR MGMT` | Thread 边界路由管理 cluster 初始化失败，Matter 其余部分仍可用 |
+| `BORDER ROUTER` | 边界路由初始化失败 |
+| `QR CODE` | 配对二维码生成失败 |
 
 ### 按键
 

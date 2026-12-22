@@ -38,7 +38,7 @@ constexpr int kLineGap       = 8;  // between the left-aligned lines
 // Pairing (QR code): the title and one hint line on top, centred, the code under them at the largest integer module
 // size that still leaves a quiet zone of 4 modules around it (the quiet zone is also the gap to the hint line).
 // Every other state: the centred title and the left-aligned lines (Wi-Fi, IP, Thread, description; the IP address
-// takes a second line when it has to), as one block centred vertically.
+// takes a second line when it has to, and lines that are empty are left out), as one block centred vertically.
 template <typename IsBlack>
 void RenderDisplayState(Canvas & canvas, DisplayState state, const DisplayLines & lines, int qrSize, IsBlack isBlack)
 {
@@ -58,16 +58,20 @@ void RenderDisplayState(Canvas & canvas, DisplayState state, const DisplayLines 
         canvas.DrawModules(x, y + 4 * px, qrSize, px, isBlack);
         return;
     }
-    const int count = lines.ip2[0] != '\0' ? 5 : 4;
-    int height      = kTitleFont.height + kTitleGap + count * kBodyFont.height + (count - 1) * kLineGap;
-    int y      = (Canvas::kHeight - height) / 2;
-    y += canvas.DrawTextCentered(y, content.title, kTitleFont) + kTitleGap;
-    y += canvas.DrawText(kDisplayMargin, y, lines.wifi, kBodyFont) + kLineGap;
-    y += canvas.DrawText(kDisplayMargin, y, lines.ip, kBodyFont) + kLineGap;
-    if (lines.ip2[0] != '\0')
+    const char * const body[] = { lines.wifi, lines.ipLabel, lines.ip, lines.ip2, lines.thread, content.hint, content.hint2, lines.fault };
+    int count                 = 0;
+    for (const char * line : body)
     {
-        y += canvas.DrawText(kDisplayMargin, y, lines.ip2, kBodyFont) + kLineGap;
+        count += line[0] != '\0' ? 1 : 0;
     }
-    y += canvas.DrawText(kDisplayMargin, y, lines.thread, kBodyFont) + kLineGap;
-    canvas.DrawText(kDisplayMargin, y, content.hint, kBodyFont);
+    const int height = kTitleFont.height + kTitleGap + count * kBodyFont.height + (count - 1) * kLineGap;
+    int y            = (Canvas::kHeight - height) / 2;
+    y += canvas.DrawTextCentered(y, content.title, kTitleFont) + kTitleGap;
+    for (const char * line : body)
+    {
+        if (line[0] != '\0')
+        {
+            y += canvas.DrawText(kDisplayMargin, y, line, kBodyFont) + kLineGap;
+        }
+    }
 }

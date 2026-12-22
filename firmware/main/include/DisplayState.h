@@ -19,7 +19,7 @@
 /**
  * @file DisplayState.h
  *
- * The eight device states shown on the e-paper screen, their titles and hint lines, and how a snapshot of the
+ * The nine device states shown on the e-paper screen, their titles and hint lines, and how a snapshot of the
  * device is resolved into one of them. No ESP-IDF or Matter dependency, so it can be unit-tested on the
  * host (see firmware/test, `make fw-test`). The mapping to user actions is in docs/design.md.
  *
@@ -44,10 +44,54 @@ enum class DisplayState
     kFault,         // "FAULT": unrecoverable error
 };
 
+// Why the device is in the FAULT state, shown on the screen as "Error: <text>".
+enum class FaultCode
+{
+    kNone,
+    kNvs,          // nvs_flash_init failed
+    kEventLoop,    // the default event loop could not be created
+    kWifi,         // the Wi-Fi stack could not be initialised
+    kWebServer,    // the border router web server (REST API) did not start
+    kMatterInit,   // the Matter device manager failed to initialise
+    kServerStart,  // the Matter server start-up could not be scheduled
+    kThreadBrMgmt, // the Thread border router management cluster failed to initialise
+    kBorderRouter, // the border router failed to initialise
+    kQrCode,       // the pairing QR code could not be made
+};
+
+inline const char * FaultCodeText(FaultCode code)
+{
+    switch (code)
+    {
+    case FaultCode::kNone:
+        return "";
+    case FaultCode::kNvs:
+        return "NVS";
+    case FaultCode::kEventLoop:
+        return "EVENT LOOP";
+    case FaultCode::kWifi:
+        return "WIFI";
+    case FaultCode::kWebServer:
+        return "WEB SERVER";
+    case FaultCode::kMatterInit:
+        return "MATTER INIT";
+    case FaultCode::kServerStart:
+        return "SERVER START";
+    case FaultCode::kThreadBrMgmt:
+        return "TBR MGMT";
+    case FaultCode::kBorderRouter:
+        return "BORDER ROUTER";
+    case FaultCode::kQrCode:
+        return "QR CODE";
+    }
+    return "";
+}
+
 // What the device reports. Filled in by Display.cpp, read from the Matter and OpenThread stacks.
 struct DeviceSnapshot
 {
     bool fault                = false; // an unrecoverable error was reported
+    FaultCode faultCode       = FaultCode::kNone; // why, the first one reported
     bool serverReady          = false; // the Matter server finished initialising
     bool commissioned         = false; // at least one fabric exists
     bool commissioningWindowOpen = false;
@@ -99,13 +143,14 @@ inline DisplayState ResolveDisplayState(const DeviceSnapshot & s)
     return DisplayState::kReady;
 }
 
-// What a state shows: a title in big letters and one description line under it, as in the table in docs/design.md.
+// What a state shows: a title in big letters and a description of one line, or two (`hint2`) under it, as in the table in docs/design.md.
 // The Wi-Fi and Thread lines come from FormatNetworkLines. Titles are at most 12 characters (16 px each) and the
 // other lines at most 23 (8 px each), so both fit the 200 px width.
 struct DisplayContent
 {
     const char * title;
     const char * hint;
+    const char * hint2 = ""; // second description line, empty if the description fits one line
 };
 
 constexpr int kMaxLineChars = 23;
@@ -117,13 +162,13 @@ inline DisplayContent DisplayStateContent(DisplayState state)
     case DisplayState::kStarting:
         return { "Starting", "Please wait" };
     case DisplayState::kPairing:
-        return { "Pairing", "Scan with Matter app" };
+        return { "Pairing", "Scan with HA app" };
     case DisplayState::kPairingWindowClosed:
         return { "Not paired", "Press BOOT to pair" };
     case DisplayState::kWifiConnecting:
         return { "Wi-Fi", "Please wait" };
     case DisplayState::kNoNetwork:
-        return { "No Thread", "Add OTBR in HA" };
+        return { "No Thread", "Add OTBR(http://IP)", "in HA" };
     case DisplayState::kThreadAttaching:
         return { "Thread", "Joining network..." };
     case DisplayState::kBorderRouterNotReady:
@@ -137,18 +182,21 @@ inline DisplayContent DisplayStateContent(DisplayState state)
 }
 
 // The network lines under the title: "WiFi: <name>", the IP address and "Thread: <name>". `ip2` is only used
-// for an IPv6 address that does not fit one line.
+// for an IPv6 address that does not fit one line. `ipLabel` ("IP:" on a line of its own above an IPv6 address) and
+// `thread` and `fault` ("Error: <why>", only in the FAULT state) are empty when the line is not shown.
 struct DisplayLines
 {
-    char wifi[kMaxLineChars + 1]   = {};
-    char ip[kMaxLineChars + 1]     = {};
-    char ip2[kMaxLineChars + 1]    = {};
-    char thread[kMaxLineChars + 1] = {};
+    char wifi[kMaxLineChars + 1]    = {};
+    char ipLabel[kMaxLineChars + 1] = {};
+    char ip[kMaxLineChars + 1]      = {};
+    char ip2[kMaxLineChars + 1]     = {};
+    char thread[kMaxLineChars + 1]  = {};
+    char fault[kMaxLineChars + 1]   = {};
 
     bool operator==(const DisplayLines & o) const
     {
-        return std::strcmp(wifi, o.wifi) == 0 && std::strcmp(ip, o.ip) == 0 && std::strcmp(ip2, o.ip2) == 0 &&
-            std::strcmp(thread, o.thread) == 0;
+        return std::strcmp(wifi, o.wifi) == 0 && std::strcmp(ipLabel, o.ipLabel) == 0 && std::strcmp(ip, o.ip) == 0 &&
+            std::strcmp(ip2, o.ip2) == 0 && std::strcmp(thread, o.thread) == 0 && std::strcmp(fault, o.fault) == 0;
     }
     bool operator!=(const DisplayLines & o) const { return !(*this == o); }
 };
@@ -175,15 +223,19 @@ inline void FormatLine(char * out, const char * label, const char * value)
     out[labelLen + len] = '\0';
 }
 
-// Which IPv6 addresses can be typed into HA, by the first byte: unique local (fc00::/7) is preferred over global
-// (2000::/3); everything else, link-local included, is not shown (rank 0).
-inline int Ipv6DisplayRank(uint8_t firstByte)
+// Which IPv6 addresses are shown, by the first two bytes: unique local (fc00::/7) is preferred over global
+// (2000::/3), and that over link-local (fe80::/10); everything else is not shown (rank 0).
+inline int Ipv6DisplayRank(uint8_t firstByte, uint8_t secondByte)
 {
     if ((firstByte & 0xFE) == 0xFC)
     {
+        return 3;
+    }
+    if ((firstByte & 0xE0) == 0x20)
+    {
         return 2;
     }
-    return (firstByte & 0xE0) == 0x20 ? 1 : 0;
+    return firstByte == 0xFE && (secondByte & 0xC0) == 0x80 ? 1 : 0;
 }
 
 // "IP: <IPv4>" if there is one. Otherwise the IPv6 address without a label, never cut: one that is longer than a
@@ -212,7 +264,8 @@ inline void FormatIpLines(DisplayLines & lines, const char * ipv4, const char * 
 }
 
 // Wi-Fi: the SSID once connected, "Connecting" while the state is "Wi-Fi connecting", otherwise "--".
-// Thread: the network name once there is a Thread network, "None" in the "no Thread network" state, otherwise "--".
+// Thread: the network name once there is a Thread network, no line at all in the "no Thread network" state, otherwise
+// "--". In that state an IPv6 address gets "IP:" on a line of its own, so the address keeps both lines.
 inline DisplayLines FormatNetworkLines(DisplayState state, const DeviceSnapshot & s)
 {
     DisplayLines lines;
@@ -225,18 +278,21 @@ inline DisplayLines FormatNetworkLines(DisplayState state, const DeviceSnapshot 
     {
         wifi = "Connecting";
     }
-    const char * thread = "--";
-    if (s.threadDatasetPresent)
-    {
-        thread = s.threadName[0] != '\0' ? s.threadName : "--";
-    }
-    else if (state == DisplayState::kNoNetwork)
-    {
-        thread = "None";
-    }
     FormatLine(lines.wifi, "WiFi: ", wifi);
-    FormatLine(lines.thread, "Thread: ", thread);
+    if (state != DisplayState::kNoNetwork)
+    {
+        const char * thread = s.threadDatasetPresent && s.threadName[0] != '\0' ? s.threadName : "--";
+        FormatLine(lines.thread, "Thread: ", thread);
+    }
     FormatIpLines(lines, s.ipv4, s.ipv6);
+    if (state == DisplayState::kNoNetwork && s.ipv4[0] == '\0' && s.ipv6[0] != '\0')
+    {
+        std::strcpy(lines.ipLabel, "IP:");
+    }
+    if (state == DisplayState::kFault && s.faultCode != FaultCode::kNone)
+    {
+        FormatLine(lines.fault, "Error: ", FaultCodeText(s.faultCode));
+    }
     return lines;
 }
 

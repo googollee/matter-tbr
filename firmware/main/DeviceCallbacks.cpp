@@ -63,7 +63,7 @@ void AppDeviceCallbacksDelegate::OnIPv6ConnectivityEstablished(void)
         if (err != ESP_OK)
         {
             ESP_LOGE(TAG, "Failed to initialize the border router: %s", esp_err_to_name(err));
-            DisplaySetFault();
+            DisplaySetFault(FaultCode::kBorderRouter);
             return;
         }
         DisplaySetBorderRouterReady();
