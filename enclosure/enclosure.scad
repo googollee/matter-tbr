@@ -67,6 +67,11 @@ BTN_CAP_D = 5.0;
 BTN_FLANGE_D = 7.0;
 BTN_STEM_D = 3.0;
 BTN_FLANGE_T = 1.0;
+BTN_SLEEVE_L = 8.0;                 // 面板内侧的导向套管长度，帽穿过面板和套管，被导向的长度是面板厚加套管长
+BTN_SLEEVE_D = 7.4;                 // 套管外径，壁厚 1.0
+BTN_PROUD = 1.0;                    // 帽顶凸出面板外表面的高度
+BTN_SEAT_H = 0.4;                   // 套管下端的 45° 锥形座的深度，法兰的锥面坐在里面
+BTN_ZF = PLATE_U - BTN_SLEEVE_L;    // 套管下端面，法兰的锥面卡在这里
 BTN_TIP_GAP = 0.3;
 TEXT_SIZE = 2.4;                    // 字高
 TEXT_DEPTH = 0.4;                   // 阴刻深度
@@ -128,17 +133,23 @@ module front_shell() {
             // 插板的角托，从面板垂下
             corner_support_low();
             corner_support_high();
+            // 按钮的导向套管，从面板内侧垂下
+            for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], BTN_ZF, PLATE_U + 0.1, BTN_SLEEVE_D);
             // J1 侧压住插板的小凸台
             for (p = PADS_FRONT) box(p[0], p[1], p[2], p[3], PLUG_TOP + PAD_FRONT_GAP, PLATE_U + 0.1);
         }
         // 按钮法兰让位：角托的墙会碰到 RST 的法兰
-        for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], PLATE_U - BTN_FLANGE_T - 0.2, PLATE_U, BTN_FLANGE_D + 0.4);
+        for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], BTN_ZF - BTN_FLANGE_T - 0.2, BTN_ZF, BTN_FLANGE_D + 0.4);
         // 螺丝孔
         for (p = SCREW_POS) cyl(p[0], p[1], SEAM - 0.1, SEAM + PILOT_DEPTH, PILOT_D);
         // 屏幕窗口、按钮孔
         box(AA_CENTER[0] - WIN / 2, AA_CENTER[0] + WIN / 2, AA_CENTER[1] - WIN / 2, AA_CENTER[1] + WIN / 2,
             PLATE_U - 0.1, TOP + 0.1);
-        for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], PLATE_U - 0.1, TOP + 0.1, BTN_HOLE_D);
+        for (b = [BOOT_XY, RST_XY]) {
+            cyl(b[0], b[1], BTN_ZF - 0.1, TOP + 0.1, BTN_HOLE_D);
+            // 套管下端的锥形座，45°，孔径在座的上端等于面板孔
+            translate([b[0], b[1], BTN_ZF - 0.1]) cylinder(h = BTN_SEAT_H + 0.1, d1 = BTN_HOLE_D + 2 * (BTN_SEAT_H + 0.1), d2 = BTN_HOLE_D);
+        }
         // 文字阴刻，字朝向与开发板丝印一致（从正面看，x 向右、y 向上），放在按钮外侧
         for (t = [[BOOT_XY, "BOOT"], [RST_XY, "RST"]])
             translate([t[0][0], t[0][1] - 5.5, TOP - TEXT_DEPTH])
@@ -177,12 +188,17 @@ module back_shell() {
 }
 
 // ---------------------------------------------------------------- 按钮小柱（以按钮中心为原点，装配高度）
-// 帽在面板孔里，法兰在面板内侧挡住，柱杆顶到轻触开关
+// 帽穿过面板孔和面板内侧的导向套管，法兰在套管下端挡住，柱杆顶到轻触开关
+// 法兰朝套管的一面是 45° 锥面：帽朝下打印时，法兰比帽宽出的部分不悬空，不需要支撑。
+// 套管下端有同样 45° 的锥形座，法兰的锥面坐在座里，面接触；锥面从帽的直径开始，向上伸进孔里一小段。
 module button() {
     tip = SW_TOP + BTN_TIP_GAP;
-    cyl(0, 0, PLATE_U, TOP, BTN_CAP_D);
-    cyl(0, 0, PLATE_U - BTN_FLANGE_T, PLATE_U, BTN_FLANGE_D);
-    cyl(0, 0, tip, PLATE_U - BTN_FLANGE_T + 0.1, BTN_STEM_D);
+    zhigh = BTN_ZF + BTN_SEAT_H + (BTN_HOLE_D - BTN_CAP_D) / 2;   // 锥面上端，直径等于帽
+    zlow = zhigh - (BTN_FLANGE_D - BTN_CAP_D) / 2;                // 锥面下端，直径等于法兰
+    cyl(0, 0, BTN_ZF, TOP + BTN_PROUD, BTN_CAP_D);
+    translate([0, 0, zlow]) cylinder(h = zhigh - zlow, d1 = BTN_FLANGE_D, d2 = BTN_CAP_D);
+    cyl(0, 0, BTN_ZF - BTN_FLANGE_T, zlow + 0.01, BTN_FLANGE_D);
+    cyl(0, 0, tip, BTN_ZF - BTN_FLANGE_T + 0.1, BTN_STEM_D);
 }
 
 // 装配位置的两根小柱
@@ -314,7 +330,7 @@ module groove_preview() {
 // ---------------------------------------------------------------- 打印方向（开口朝上、最低面在 z=0）
 module print_front() { translate([0, 0, TOP]) rotate([180, 0, 0]) front_shell(); }
 module print_back() { translate([0, 0, -FLOOR_BOT]) back_shell(); }
-module print_button() { translate([0, 0, TOP]) rotate([180, 0, 0]) button(); }
+module print_button() { translate([0, 0, TOP + BTN_PROUD]) rotate([180, 0, 0]) button(); }
 
 // ---------------------------------------------------------------- 入口
 if (part == "front") print_front();
