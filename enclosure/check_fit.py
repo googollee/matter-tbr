@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Googol Lee
-"""用开发板的包络模型核对外壳：干涉检查，以及插板能否沿预设路径装进前壳的角托。
+"""用开发板的包络模型核对外壳：干涉检查、压柱是否落在 PCB 上，以及插板能否沿预设路径装进前壳的角托。
 
 用法：python3 check_fit.py
 
@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 OPENSCAD = os.environ.get("OPENSCAD", "openscad")
 TOL = 0.01          # 干涉体积的容差，mm3
 MARGIN = 0.15       # 插板和屏幕每边外扩的量，模拟打印和粘贴的误差
+CONTACT_DZ = 0.1    # 接触检查：压柱下移、凸台上移的量
 
 # 插板装入前壳的路径：先靠左（让开两个角托），从开口方向竖直送到滑行高度，再向右平移到位，最后落下压在角托上。
 # 路径上每个姿态下插板外扩 MARGIN；最后一步是插板贴着角托的终态，不外扩。
@@ -85,6 +86,23 @@ def check_interference(tmp):
     return bad
 
 
+def check_hold(tmp):
+    """压柱和后壳凸台与 PCB 的接触：名义尺寸下贴着板面，不穿进去（干涉检查已确认体积为 0）；
+    把压柱下移、凸台上移 CONTACT_DZ 后，必须穿进 PCB，才说明它们真的落在 PCB 上，不是悬在旁边。"""
+    bad = []
+    for name, body in {
+        "J 压柱": f"translate([0, 0, -{CONTACT_DZ}]) hold_post_j();",
+        "F 压柱": f"translate([0, 0, -{CONTACT_DZ}]) hold_post_f();",
+        "H 压柱": f"translate([0, 0, -{CONTACT_DZ}]) hold_post_h();",
+        "压柱下的后壳凸台": f"translate([0, 0, {CONTACT_DZ}]) clamp_pads();",
+    }.items():
+        v = overlap(f"intersection() {{ {body} dev_pcb(); }}", tmp)
+        print(f"  {name}（偏移 {CONTACT_DZ} mm）× PCB: {v:.3f} mm3")
+        if v <= TOL:
+            bad.append(f"{name}没有落在 PCB 上")
+    return bad
+
+
 def check_insertion(tmp):
     """插板外扩 MARGIN 后，沿预设路径装入前壳；最后是不外扩的终态，贴着角托。"""
     poses = [(0, RISE[0], dz, MARGIN) for dz in RISE[1]]
@@ -107,6 +125,8 @@ def main():
         problems += check_controls(tmp)
         print("干涉检查（应为 0）：")
         problems += check_interference(tmp)
+        print("压柱和凸台落在 PCB 上（应大于 0）：")
+        problems += check_hold(tmp)
         print(f"装入检查（插板每边外扩 {MARGIN} mm）：")
         problems += check_insertion(tmp)
     if problems:

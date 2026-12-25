@@ -91,8 +91,22 @@ CSK_H = 0.9;
 
 // 后壳托住开发板：底面小凸台和横向限位块 [x0,x1,y0,y1]
 PADS_BACK = [[0.3, 2.1, 0.5, 6.0], [0.3, 2.1, 44.0, 50.0], [49.0, 50.8, 0.5, 6.0],
-             [49.0, 50.8, 44.0, 50.0], [28.0, 32.0, 0.5, 6.0], [30.0, 34.0, 44.0, 50.0]];
+             [28.0, 32.0, 0.5, 6.0], [30.0, 34.0, 44.0, 50.0]];
 PAD_GAP = 0.2;                      // 凸台顶面低于 PCB 底面
+// 压柱正下方的凸台：顶面贴着 PCB 底面，和压柱把板边夹住。位置见 HOLD_*
+CLAMP_PADS = [[6.95, 8.05, 0.8, 6.0], [49.4, 50.8, 21.0, 26.0], [49.4, 50.8, 43.0, 50.0]];
+
+// 前壳压住开发板的三根压柱，柱端落在 PCB 顶面的裸板上，位置按 STEP 核对过：
+//   J：J4 排针座（到 x=6.56）和 S3 模组（本体从 x=8.7）之间的窄缝；柱端以上 4.2 mm 起向 +x 加宽，越过 S3 屏蔽罩（顶面 z=3.43）
+//   F：两个 USB 口之间的右缘裸板
+//   H：右上角的右缘裸板，上端并入高位角托的墙
+// 压柱都在插板范围之外，离插板至少 0.85 mm。
+HOLD_TIP = PCB_TOP;                 // 柱端高度；试装后按实物调，压不紧就把它调低
+HOLD_J = [6.95, 8.05, 0.8, 6.0];    // [x0,x1,y0,y1]
+HOLD_J_WIDE_X1 = 12.0;              // 加宽处的右端
+HOLD_J_FLARE_Z = 4.2;               // 加宽开始的高度：屏蔽罩顶面上方留 0.77 mm
+HOLD_F = [49.4, 51.9, 21.0, 26.0];  // x1 取到前壳内壁，和侧壁连成一体
+HOLD_H = [49.4, 51.9, 43.0, 50.0];
 STOPS = [[31, 35, -2.3, -0.3], [38, 42, -2.3, -0.3], [31, 35, 51.3, 53.3], [38, 42, 51.3, 53.3],
          [-1.3, -0.3, 20.0, 26.0], [-1.3, -0.3, 36.0, 40.0],                   // 左侧
          [51.3, XI[1] + 0.1, 20.0, 26.0], [51.3, XI[1] + 0.1, 40.0, 48.0]];    // 右侧，贴内壁，避开 USB 口
@@ -114,6 +128,24 @@ module wedge_y(pts, y0, y1) {
 module usb_opening() {
     box(XI[1] - 0.2, XO[1] + 0.2, USB2_Y - USB_OPEN_W / 2, USB2_Y + USB_OPEN_W / 2, USB_OPEN_Z[0], USB_OPEN_Z[1]);
 }
+
+// ---------------------------------------------------------------- 压柱（前壳的一部分，单独成模块供核对用）
+module hold_post_box(r) { box(r[0], r[1], r[2], r[3], HOLD_TIP, PLATE_U + 0.1); }
+
+// J 柱：窄柱从柱端到 HOLD_J_FLARE_Z；之上按 45° 向 +x 加宽到 HOLD_J_WIDE_X1，再直上到面板。
+// 面板朝下打印时越往下越窄，不悬空。
+module hold_post_j() {
+    r = HOLD_J;
+    zw = HOLD_J_FLARE_Z + (HOLD_J_WIDE_X1 - r[1]);
+    box(r[0], r[1], r[2], r[3], HOLD_TIP, HOLD_J_FLARE_Z + 0.01);
+    hull() {
+        box(r[0], r[1], r[2], r[3], HOLD_J_FLARE_Z, HOLD_J_FLARE_Z + 0.01);
+        box(r[0], HOLD_J_WIDE_X1, r[2], r[3], zw - 0.01, zw);
+    }
+    box(r[0], HOLD_J_WIDE_X1, r[2], r[3], zw - 0.01, PLATE_U + 0.1);
+}
+module hold_post_f() { hold_post_box(HOLD_F); }
+module hold_post_h() { hold_post_box(HOLD_H); }
 
 // ---------------------------------------------------------------- 前壳
 module front_shell() {
@@ -137,6 +169,10 @@ module front_shell() {
             for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], BTN_ZF, PLATE_U + 0.1, BTN_SLEEVE_D);
             // J1 侧压住插板的小凸台
             for (p = PADS_FRONT) box(p[0], p[1], p[2], p[3], PLUG_TOP + PAD_FRONT_GAP, PLATE_U + 0.1);
+            // 压住开发板的压柱
+            hold_post_j();
+            hold_post_f();
+            hold_post_h();
         }
         // 按钮法兰让位：角托的墙会碰到 RST 的法兰
         for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], BTN_ZF - BTN_FLANGE_T - 0.2, BTN_ZF, BTN_FLANGE_D + 0.4);
@@ -160,6 +196,11 @@ module front_shell() {
 }
 
 // ---------------------------------------------------------------- 后壳
+// 压柱正下方的凸台，顶面贴着 PCB 底面
+module clamp_pads() {
+    for (p = CLAMP_PADS) box(p[0], p[1], p[2], p[3], FLOOR_TOP - 0.1, PCB_BOT);
+}
+
 module back_shell() {
     difference() {
         union() {
@@ -175,6 +216,7 @@ module back_shell() {
             // 托住开发板的小凸台和横向限位块
             for (p = PADS_BACK) box(p[0], p[1], p[2], p[3], FLOOR_TOP - 0.1, PCB_BOT - PAD_GAP);
             for (p = STOPS) box(p[0], p[1], p[2], p[3], FLOOR_TOP - 0.1, PCB_BOT + 1.0);
+            clamp_pads();
             // 螺丝柱
             for (p = SCREW_POS) cyl(p[0], p[1], FLOOR_TOP - 0.1, SEAM, POST_D);
         }
