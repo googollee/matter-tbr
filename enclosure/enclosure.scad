@@ -32,8 +32,8 @@ PLUG_T = 1.6;
 PLUG_TOP = PLUG_BOT + PLUG_T;       // 12.7
 PLUG_X = [0.0, 48.5];               // 插板在开发板坐标里的范围（由 board/gen_board.py 换算）
 PLUG_Y = [7.0, 47.0];
-SCREEN_T = 1.05 + 0.15;             // 屏厚加胶
-SCREEN_TOP = PLUG_TOP + SCREEN_T;   // 13.9
+SCREEN_T = 0.8;                     // 屏幕总厚度（含胶），实测
+SCREEN_TOP = PLUG_TOP + SCREEN_T;   // 13.5
 SCREEN_FPC_X = 46.0;                // 屏幕外形的 FPC 一侧
 SCREEN_W = 37.32;
 SCREEN_Y = [11.1, 42.9];            // 屏幕外形的 y 范围
@@ -47,7 +47,8 @@ FLOOR_T = 1.6;
 FLOOR_TOP = PIN_TAIL - 0.5;         // 内腔底面：留出针尾间隙
 FLOOR_BOT = FLOOR_TOP - FLOOR_T;
 PLATE_T = 1.6;
-PLATE_U = SCREEN_TOP + 0.5;         // 前壳面板内侧：屏幕顶面留 0.5，插板平移时要让屏幕过得去
+SCREEN_GAP = 0.3;                   // 屏幕顶面到面板内侧的间隙
+PLATE_U = SCREEN_TOP + SCREEN_GAP;  // 前壳面板内侧
 TOP = PLATE_U + PLATE_T;            // 前壳面板外侧
 
 XI = [-CLR, USB_X_MAX + 0.5];       // 内腔 x、y 范围
@@ -77,8 +78,10 @@ TEXT_SIZE = 2.4;                    // 字高
 TEXT_DEPTH = 0.4;                   // 阴刻深度
 TEXT_FONT = "Liberation Sans:style=Bold";
 
-PAD_FRONT_GAP = 0.5;                // 凸台底面高出插板顶面的间隙
+PAD_FRONT_GAP = 0.3;                // 凸台底面高出插板顶面的间隙，和屏幕顶面到面板的间隙一致
 PADS_FRONT = [[0.6, 2.3, 7.2, 11.2], [0.6, 2.3, 42.8, 46.8]];   // J1 侧压在插板上方的小凸台 [x0,x1,y0,y1]
+// J2 侧压在插板上方的小凸台：从角托的墙向板内伸出，压在屏幕外面的两个板角（屏幕 y 范围是 11.1～42.9）的裸板上方
+PADS_FRONT_J2 = [[44.0, 48.8, 6.7, 10.6], [44.0, 48.8, 43.4, 47.3]];
 
 // 前后壳的 M2 自攻螺丝柱：位于 PCB 范围外、天线净空外的空地
 SCREW_POS = [[2.6, -4.2], [49.3, -4.2], [49.3, 54.5], [22.0, 54.5]];
@@ -169,6 +172,8 @@ module front_shell() {
             for (b = [BOOT_XY, RST_XY]) cyl(b[0], b[1], BTN_ZF, PLATE_U + 0.1, BTN_SLEEVE_D);
             // J1 侧压住插板的小凸台
             for (p = PADS_FRONT) box(p[0], p[1], p[2], p[3], PLUG_TOP + PAD_FRONT_GAP, PLATE_U + 0.1);
+            // J2 侧压住插板的小凸台
+            for (p = PADS_FRONT_J2) box(p[0], p[1], p[2], p[3], PLUG_TOP + PAD_FRONT_GAP, PLATE_U + 0.1);
             // 压住开发板的压柱
             hold_post_j();
             hold_post_f();
@@ -255,7 +260,7 @@ module plugin_pcb(m = 0) {
 
 module plugin_screen(m = 0) {
     box(SCREEN_FPC_X - SCREEN_W - m, SCREEN_FPC_X + m, SCREEN_Y[0] - m, SCREEN_Y[1] + m,
-        PLUG_TOP - 0.01, PLUG_TOP + 1.05 + m);
+        PLUG_TOP - 0.01, PLUG_TOP + SCREEN_T + m);     // 顶面就是 SCREEN_TOP
 }
 
 module plugin_board(m = 0) {

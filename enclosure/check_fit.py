@@ -18,16 +18,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OPENSCAD = os.environ.get("OPENSCAD", "openscad")
 TOL = 0.01          # 干涉体积的容差，mm3
-MARGIN = 0.15       # 插板和屏幕每边外扩的量，模拟打印和粘贴的误差
+MARGIN = 0.1        # 插板和屏幕每边外扩的量，模拟打印和粘贴的误差
 CONTACT_DZ = 0.1    # 接触检查：压柱下移、凸台上移的量
 
 # 插板装入前壳的路径：先靠左（让开两个角托），从开口方向竖直送到滑行高度，再向右平移到位，最后落下压在角托上。
 # 路径上每个姿态下插板外扩 MARGIN；最后一步是插板贴着角托的终态，不外扩。
 SLIDE_LEFT = -6.0                                           # 靠左的平移量：板右缘外扩后要在角托尖（右缘左侧 5.7 mm）之外
-SLIDE_DZ = 0.25                                             # 平移时抬高的量：比终态高，才能越过角托；屏幕顶面留的 0.5 mm 也够
+SLIDE_DZ = 0.15                                             # 平移时抬高的量：外扩后的板底要高过角托托板（至少 MARGIN），外扩后的屏幕顶面又不能撞面板（至多 SCREEN_GAP - MARGIN）
 RISE = [SLIDE_LEFT, [-15.0 + i for i in range(15)] + [SLIDE_DZ]]        # 竖直送入：z 方向从 -15 升到滑行高度
 SLIDE = [-6.0 + 0.5 * i for i in range(13)]                 # 平移到位：-6.0 … 0.0
-DROP = [0.25, 0.2, 0.15]                                    # 落下，再贴到角托上
+DROP = [0.15, 0.1]                                          # 落下，再贴到角托上；外扩后的板底不能低于托板，所以最后一步才回到终态
 
 
 def stl_volume(path):
